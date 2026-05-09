@@ -67,6 +67,13 @@ def load_data() -> tuple[pd.DataFrame, pd.Series]:
         print(f"[INFO] Loaded {df.shape[0]:,} rows x {df.shape[1]} columns")
         X = df.drop(columns=[TARGET])
         y = df[TARGET]
+        str_cols = X.select_dtypes(include=['object', 'string']).columns.tolist()
+        if str_cols:
+           print(f"[INFO] One-hot encoding leftover string columns: {str_cols}")
+           X = pd.get_dummies(X, columns=str_cols, drop_first=True)
+
+        X = X.astype(float)
+        print(f"[INFO] Final feature matrix: {X.shape[0]:,} rows x {X.shape[1]} columns")
         return X, y
 
     # ── Fallback: raw CSV ─────────────────────────────────────────────────────

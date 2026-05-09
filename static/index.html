@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Road Accident Severity Predictor</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root {
+  --bg: #0f1923;
+  --surface: #1a2636;
+  --surface2: #223044;
+  --accent: #e63946;
+  --accent2: #ff6b6b;
+  --gold: #f4a261;
+  --green: #2ecc71;
+  --yellow: #f39c12;
+  --text: #e8edf3;
+  --muted: #8fa3b8;
+  --border: #2a3f55;
+  --radius: 12px;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', sans-serif; min-height: 100vh; }
+
+/* NAV */
+nav {
+  background: var(--surface);
+  border-bottom: 2px solid var(--accent);
+  padding: 0 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 60px;
+  position: sticky; top: 0; z-index: 100;
+}
+.nav-brand { display: flex; align-items: center; gap: 10px; }
+.nav-brand .logo { width: 32px; height: 32px; background: var(--accent); border-radius: 8px;
+  display: flex; align-items: center; justify-content: center; font-size: 18px; }
+.nav-brand span { font-size: 1rem; font-weight: 700; color: var(--text); }
+.nav-links { display: flex; gap: 4px; }
+.nav-link {
+  padding: 6px 14px; border-radius: 8px; cursor: pointer;
+  font-size: 0.85rem; font-weight: 600; color: var(--muted);
+  transition: all 0.2s; border: none; background: none;
+}
+.nav-link:hover { background: var(--surface2); color: var(--text); }
+.nav-link.active { background: var(--accent); color: white; }
+
+/* PAGES */
+.page { display: none; padding: 1.5rem; max-width: 1100px; margin: 0 auto; }
+.page.active { display: block; }
+
+/* PAGE HEADER */
+.page-header { margin-bottom: 1.5rem; }
+.page-header h1 { font-size: 1.6rem; font-weight: 800; color: var(--text); }
+.page-header p { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+
+/* STAT CARDS */
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.stat-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.2rem 1rem;
+  text-align: center;
+}
+.stat-card .val { font-size: 2rem; font-weight: 800; color: var(--accent); }
+.stat-card .lbl { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
+
+/* CARDS */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.2rem;
+  margin-bottom: 1.2rem;
+}
+.card-title { font-size: 1rem; font-weight: 700; color: var(--text); margin-bottom: 1rem; }
+
+/* GRID 2COL */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+@media(max-width: 680px) { .grid-2 { grid-template-columns: 1fr; } }
+
+/* MODEL TABLE */
+.model-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.model-table th { background: var(--surface2); color: var(--muted); padding: 10px 12px; text-align: left; font-weight: 600; }
+.model-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.model-table tr.best td { background: rgba(230,57,70,0.08); }
+.model-table tr.best td:first-child { border-left: 3px solid var(--accent); }
+.badge { display: inline-block; background: var(--accent); color: white; font-size: 0.7rem; padding: 2px 7px; border-radius: 20px; margin-left: 6px; font-weight: 700; }
+.acc-bar { display: flex; align-items: center; gap: 8px; }
+.acc-bar-fill { height: 8px; border-radius: 4px; background: var(--accent); }
+
+/* FORM */
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.form-group label { font-size: 0.82rem; font-weight: 600; color: var(--muted); }
+.form-group select, .form-group input {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text);
+  padding: 10px 12px;
+  font-size: 0.9rem;
+  outline: none;
+  transition: border 0.2s;
+  width: 100%;
+}
+.form-group select:focus, .form-group input:focus { border-color: var(--accent); }
+.form-section-title {
+  grid-column: 1 / -1;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--border);
+  margin-top: 0.3rem;
+}
+
+/* PREDICT BUTTON */
+.btn-predict {
+  display: block;
+  width: 100%;
+  margin-top: 1.5rem;
+  padding: 14px;
+  background: var(--accent);
+  color: white;
+  font-size: 1rem;
+  font-weight: 700;
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: all 0.2s;
+  letter-spacing: 0.5px;
+}
+.btn-predict:hover { background: var(--accent2); transform: translateY(-1px); }
+.btn-predict:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+/* RESULT */
+.result-box {
+  margin-top: 1.5rem;
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  text-align: center;
+  display: none;
+  border: 2px solid;
+}
+.result-box.high   { border-color: var(--accent);  background: rgba(230,57,70,0.1); }
+.result-box.medium { border-color: var(--yellow);  background: rgba(243,156,18,0.1); }
+.result-box.low    { border-color: var(--green);   background: rgba(46,204,113,0.1); }
+.result-label { font-size: 2.2rem; font-weight: 900; }
+.result-box.high   .result-label { color: var(--accent); }
+.result-box.medium .result-label { color: var(--yellow); }
+.result-box.low    .result-label { color: var(--green); }
+.result-sub { font-size: 0.9rem; color: var(--muted); margin-top: 6px; }
+.prob-bars { display: flex; flex-direction: column; gap: 8px; margin-top: 1.2rem; text-align: left; }
+.prob-row { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; }
+.prob-row .prob-label { width: 70px; color: var(--muted); }
+.prob-row .prob-track { flex: 1; height: 10px; background: var(--surface2); border-radius: 5px; overflow: hidden; }
+.prob-row .prob-fill { height: 100%; border-radius: 5px; transition: width 0.6s ease; }
+.prob-row .prob-pct { width: 45px; text-align: right; font-weight: 600; }
+
+/* FEATURE BARS */
+.feat-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 0.85rem; }
+.feat-name { width: 160px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.feat-track { flex: 1; height: 10px; background: var(--surface2); border-radius: 5px; }
+.feat-fill { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--accent), var(--gold)); }
+.feat-val { width: 50px; text-align: right; font-weight: 600; color: var(--text); }
+
+/* EDA SECTION */
+.eda-insight {
+  background: var(--surface2);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  padding: 10px 14px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin-top: 1rem;
+}
+.eda-insight strong { color: var(--text); }
+
+/* LOADING SPINNER */
+.spinner { display: inline-block; width: 20px; height: 20px;
+  border: 3px solid rgba(255,255,255,0.3); border-top-color: white;
+  border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 8px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* FOOTER */
+footer {
+  text-align: center; padding: 2rem 1rem;
+  color: var(--muted); font-size: 0.8rem;
+  border-top: 1px solid var(--border); margin-top: 2rem;
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="nav-brand">
+    <div class="logo">🚗</div>
+    <span>AccidentSeverity AI</span>
+  </div>
+  <div class="nav-links">
+    <button class="nav-link active" onclick="showPage('dashboard')">Dashboard</button>
+    <button class="nav-link" onclick="showPage('predictor')">Predictor</button>
+    <button class="nav-link" onclick="showPage('eda')">EDA</button>
+  </div>
+</nav>
+
+<!-- ═══════════════ DASHBOARD ═══════════════ -->
+<div class="page active" id="page-dashboard">
+  <div class="page-header">
+    <h1>📊 Model Dashboard</h1>
+    <p>22AIE304 Machine Learning Project — Amrita Vishwa Vidyapeetham</p>
+  </div>
+
+  <div class="stat-grid">
+    <div class="stat-card"><div class="val">1.5M+</div><div class="lbl">Real UK Accident Records</div></div>
+    <div class="stat-card"><div class="val">46</div><div class="lbl">Features After Encoding</div></div>
+    <div class="stat-card"><div class="val" style="color:var(--green)">84.80%</div><div class="lbl">Best Model Accuracy</div></div>
+    <div class="stat-card"><div class="val">4</div><div class="lbl">ML Models Trained</div></div>
+    <div class="stat-card"><div class="val">300K</div><div class="lbl">Test Records Evaluated</div></div>
+    <div class="stat-card"><div class="val">3</div><div class="lbl">Severity Classes</div></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">🏆 Model Comparison</div>
+      <table class="model-table">
+        <thead><tr><th>Model</th><th>Accuracy</th><th>F1 Score</th></tr></thead>
+        <tbody id="model-table-body"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-title">📈 Accuracy Comparison</div>
+      <canvas id="accuracyChart" height="200"></canvas>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">🌲 Top Feature Importances — Random Forest</div>
+    <div id="feat-bars"></div>
+  </div>
+</div>
+
+<!-- ═══════════════ PREDICTOR ═══════════════ -->
+<div class="page" id="page-predictor">
+  <div class="page-header">
+    <h1>🎯 Accident Severity Predictor</h1>
+    <p>Enter accident details below to predict severity using the trained Random Forest model (84.80% accuracy)</p>
+  </div>
+
+  <div class="card">
+    <div class="form-grid">
+      <div class="form-section-title">📍 Location & Force</div>
+
+      <div class="form-group" style="grid-column: 1 / -1">
+        <label>Police Force Region</label>
+        <select id="f-police"></select>
+      </div>
+
+      <div class="form-section-title">🔢 Accident Details</div>
+
+      <div class="form-group">
+        <label>Number of Vehicles (1–30)</label>
+        <input type="number" id="f-vehicles" min="1" max="30" value="2"/>
+      </div>
+      <div class="form-group">
+        <label>Number of Casualties (1–50)</label>
+        <input type="number" id="f-casualties" min="1" max="50" value="1"/>
+      </div>
+      <div class="form-group">
+        <label>Day of Week</label>
+        <select id="f-day">
+          <option value="1">Sunday</option>
+          <option value="2">Monday</option>
+          <option value="3">Tuesday</option>
+          <option value="4">Wednesday</option>
+          <option value="5">Thursday</option>
+          <option value="6" selected>Friday</option>
+          <option value="7">Saturday</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Year</label>
+        <input type="number" id="f-year" min="2000" max="2030" value="2023"/>
+      </div>
+
+      <div class="form-section-title">🛣️ Road Information</div>
+
+      <div class="form-group">
+        <label>1st Road Class</label>
+        <select id="f-road1">
+          <option value="1">1 — Motorway</option>
+          <option value="2">2 — A(M) Road</option>
+          <option value="3" selected>3 — A Road</option>
+          <option value="4">4 — B Road</option>
+          <option value="5">5 — C Road</option>
+          <option value="6">6 — Unclassified</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Speed Limit (mph)</label>
+        <select id="f-speed">
+          <option value="20">20 mph</option>
+          <option value="30" selected>30 mph</option>
+          <option value="40">40 mph</option>
+          <option value="50">50 mph</option>
+          <option value="60">60 mph</option>
+          <option value="70">70 mph</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>2nd Road Class</label>
+        <select id="f-road2">
+          <option value="0" selected>0 — None</option>
+          <option value="1">1 — Motorway</option>
+          <option value="2">2 — A(M) Road</option>
+          <option value="3">3 — A Road</option>
+          <option value="4">4 — B Road</option>
+          <option value="5">5 — C Road</option>
+          <option value="6">6 — Unclassified</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Road Type</label>
+        <select id="f-roadtype">
+          <option>One way street</option>
+          <option>Roundabout</option>
+          <option selected>Single carriageway</option>
+          <option>Slip road</option>
+          <option>Unknown</option>
+        </select>
+      </div>
+
+      <div class="form-section-title">🌦️ Conditions</div>
+
+      <div class="form-group">
+        <label>Weather Conditions</label>
+        <select id="f-weather">
+          <option selected>Fine without high winds</option>
+          <option>Fog or mist</option>
+          <option>Other</option>
+          <option>Raining with high winds</option>
+          <option>Raining without high winds</option>
+          <option>Snowing with high winds</option>
+          <option>Snowing without high winds</option>
+          <option>Unknown</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Road Surface Conditions</label>
+        <select id="f-surface">
+          <option>Flood (Over 3cm of water)</option>
+          <option>Frost/Ice</option>
+          <option selected>Normal</option>
+          <option>Snow</option>
+          <option>Wet/Damp</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Light Conditions</label>
+        <select id="f-light">
+          <option>Darkness: Street lighting unknown</option>
+          <option>Darkness: Street lights present and lit</option>
+          <option>Darkness: Street lights present but unlit</option>
+          <option selected>Daylight: Street light present</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Area Type</label>
+        <select id="f-area">
+          <option selected>Urban</option>
+          <option>Rural</option>
+          <option>Unallocated</option>
+        </select>
+      </div>
+
+      <div class="form-section-title">🚦 Junction & Pedestrian</div>
+
+      <div class="form-group">
+        <label>Junction Control</label>
+        <select id="f-junction">
+          <option>Automatic traffic signal</option>
+          <option selected>Giveway or uncontrolled</option>
+          <option>Stop Sign</option>
+          <option>Unknown</option>
+          <option>None</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Pedestrian Crossing — Human</label>
+        <select id="f-ped-human">
+          <option>Control by school crossing patrol</option>
+          <option selected>None within 50 metres</option>
+          <option>Unknown</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Pedestrian Crossing — Physical</label>
+        <select id="f-ped-physical">
+          <option>Footbridge or subway</option>
+          <option selected>No physical crossing within 50 meters</option>
+          <option>Pedestrian phase at traffic signal junction</option>
+          <option>Unknown</option>
+          <option>Zebra crossing</option>
+          <option>non-junction pedestrian crossing</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>Did Police Attend Scene?</label>
+        <select id="f-police-attend">
+          <option selected>Yes</option>
+          <option>No</option>
+        </select>
+      </div>
+    </div>
+
+    <button class="btn-predict" id="predict-btn" onclick="predict()">
+      🔍 Predict Accident Severity
+    </button>
+
+    <div class="result-box" id="result-box">
+      <div class="result-label" id="result-label"></div>
+      <div class="result-sub" id="result-sub"></div>
+      <div class="prob-bars" id="prob-bars"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ EDA ═══════════════ -->
+<div class="page" id="page-eda">
+  <div class="page-header">
+    <h1>🔬 Exploratory Data Analysis</h1>
+    <p>Key patterns discovered from 1.5 million real UK road accident records</p>
+  </div>
+
+  <div class="stat-grid">
+    <div class="stat-card"><div class="val" style="color:var(--accent)">86%</div><div class="lbl">Accidents in Fine Weather</div></div>
+    <div class="stat-card"><div class="val" style="color:var(--yellow)">30mph</div><div class="lbl">Most Common Speed Zone</div></div>
+    <div class="stat-card"><div class="val" style="color:var(--green)">82%</div><div class="lbl">Low Severity (Class 3)</div></div>
+    <div class="stat-card"><div class="val" style="color:var(--gold)">13%</div><div class="lbl">Medium Severity (Class 2)</div></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">📊 Accident Severity Distribution</div>
+      <canvas id="severityChart" height="200"></canvas>
+      <div class="eda-insight">
+        <strong>Class Imbalance:</strong> Low severity (Class 3) dominates at ~82%. 
+        This is why all models use <strong>class_weight='balanced'</strong> to avoid bias.
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">🌦️ Accidents by Weather Condition</div>
+      <canvas id="weatherChart" height="200"></canvas>
+      <div class="eda-insight">
+        <strong>Key Finding:</strong> ~86% of accidents happen in fine weather — 
+        meaning <strong>driver behaviour</strong> matters more than weather alone.
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title">🚗 Accidents by Speed Limit</div>
+      <canvas id="speedChart" height="200"></canvas>
+      <div class="eda-insight">
+        <strong>Key Finding:</strong> 30mph zones account for the most accidents 
+        due to high urban traffic density, not necessarily high speed.
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">🛣️ Road Surface vs Severity</div>
+      <canvas id="surfaceChart" height="200"></canvas>
+      <div class="eda-insight">
+        <strong>Key Finding:</strong> Most accidents occur on Normal (dry) roads due to high traffic volume. However, Wet/Damp conditions increase accident <strong>risk per journey</strong> — drivers should reduce speed in wet conditions.
+        
+      </div>
+    </div>
+  </div>
+</div>
+
+<footer>
+  22AIE304 Machine Learning Project &nbsp;|&nbsp; Amrita Vishwa Vidyapeetham &nbsp;|&nbsp;
+  S Jhansi Lakshmi · Upasana · Hemshakthi
+</footer>
+
+<script>
+const API = '';  // same origin
+
+// ── Navigation ─────────────────────────────────────────────────────────────
+function showPage(name) {
+  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
+  document.getElementById('page-' + name).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ── Load police forces ──────────────────────────────────────────────────────
+async function loadPoliceForces() {
+  try {
+    const res = await fetch(API + '/api/police-forces');
+    const forces = await res.json();
+    const sel = document.getElementById('f-police');
+    forces.forEach(f => {
+      const opt = document.createElement('option');
+      opt.value = f; opt.textContent = f;
+      if (f === 'Greater Manchester') opt.selected = true;
+      sel.appendChild(opt);
+    });
+  } catch(e) { console.error('Could not load police forces', e); }
+}
+
+// ── Load dashboard stats ────────────────────────────────────────────────────
+async function loadDashboard() {
+  try {
+    const res = await fetch(API + '/api/model-stats');
+    const data = await res.json();
+
+    // Table
+    const tbody = document.getElementById('model-table-body');
+    data.models.forEach(m => {
+      const isRF = m.name === 'Random Forest';
+      tbody.innerHTML += `
+        <tr ${isRF ? 'class="best"' : ''}>
+          <td>${m.name}${isRF ? '<span class="badge">BEST</span>' : ''}</td>
+          <td>
+            <div class="acc-bar">
+              <div class="acc-bar-fill" style="width:${m.accuracy}px; background:${isRF ? '#e63946' : '#3498db'}"></div>
+              ${m.accuracy.toFixed(2)}%
+            </div>
+          </td>
+          <td>${m.f1.toFixed(2)}%</td>
+        </tr>`;
+    });
+
+    // Accuracy chart
+    new Chart(document.getElementById('accuracyChart'), {
+      type: 'bar',
+      data: {
+        labels: data.models.map(m => m.name.replace(' (LinearSVC)', '')),
+        datasets: [{
+          data: data.models.map(m => m.accuracy),
+          backgroundColor: ['#3498db', '#27ae60', '#e63946', '#9b59b6'],
+          borderRadius: 6,
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: {
+          y: { min: 40, max: 90, grid: { color: '#2a3f55' }, ticks: { color: '#8fa3b8' } },
+          x: { grid: { display: false }, ticks: { color: '#8fa3b8' } }
+        }
+      }
+    });
+
+    // Feature bars
+    const fb = document.getElementById('feat-bars');
+    const max = data.top_features[0].importance;
+    data.top_features.forEach(f => {
+      fb.innerHTML += `
+        <div class="feat-row">
+          <div class="feat-name">${f.name}</div>
+          <div class="feat-track"><div class="feat-fill" style="width:${(f.importance/max*100).toFixed(1)}%"></div></div>
+          <div class="feat-val">${(f.importance*100).toFixed(2)}%</div>
+        </div>`;
+    });
+  } catch(e) { console.error('Could not load dashboard stats', e); }
+}
+
+// ── Predict ─────────────────────────────────────────────────────────────────
+async function predict() {
+  const btn = document.getElementById('predict-btn');
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span> Predicting...';
+
+  const payload = {
+    police_force:    document.getElementById('f-police').value,
+    num_vehicles:    document.getElementById('f-vehicles').value,
+    num_casualties:  document.getElementById('f-casualties').value,
+    day_of_week:     document.getElementById('f-day').value,
+    road_class_1:    document.getElementById('f-road1').value,
+    speed_limit:     document.getElementById('f-speed').value,
+    road_class_2:    document.getElementById('f-road2').value,
+    year:            document.getElementById('f-year').value,
+    road_type:       document.getElementById('f-roadtype').value,
+    weather:         document.getElementById('f-weather').value,
+    road_surface:    document.getElementById('f-surface').value,
+    light:           document.getElementById('f-light').value,
+    urban_rural:     document.getElementById('f-area').value,
+    junction:        document.getElementById('f-junction').value,
+    ped_human:       document.getElementById('f-ped-human').value,
+    ped_physical:    document.getElementById('f-ped-physical').value,
+    police_attended: document.getElementById('f-police-attend').value,
+  };
+
+  try {
+    const res = await fetch(API + '/api/predict', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+
+    if (data.error) throw new Error(data.error);
+
+    const box = document.getElementById('result-box');
+    const icons = { High: '⚠️', Medium: '⚡', Low: '✅' };
+    const desc  = {
+      High:   'Serious or Fatal accident predicted. Immediate emergency response required.',
+      Medium: 'Moderate severity predicted. Medical attention likely needed.',
+      Low:    'Slight severity predicted. Minor injuries expected.'
+    };
+    const cls = data.severity_label.toLowerCase();
+
+    box.className = 'result-box ' + cls;
+    box.style.display = 'block';
+    document.getElementById('result-label').textContent = icons[data.severity_label] + '  ' + data.severity_label.toUpperCase() + ' Severity';
+    document.getElementById('result-sub').textContent = desc[data.severity_label];
+
+    const colors = { High: '#e63946', Medium: '#f39c12', Low: '#2ecc71' };
+    document.getElementById('prob-bars').innerHTML = Object.entries(data.probabilities).map(([k,v]) => `
+      <div class="prob-row">
+        <div class="prob-label">${k}</div>
+        <div class="prob-track"><div class="prob-fill" style="width:${v}%; background:${colors[k]}"></div></div>
+        <div class="prob-pct" style="color:${colors[k]}">${v}%</div>
+      </div>`).join('');
+
+    box.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  } catch(e) {
+    alert('Prediction failed: ' + e.message + '\n\nMake sure app.py is running.');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '🔍 Predict Accident Severity';
+  }
+}
+
+// ── EDA Charts ──────────────────────────────────────────────────────────────
+function buildEDACharts() {
+  const chartDefaults = {
+    plugins: { legend: { display: false } },
+    scales: {
+      y: { grid: { color: '#2a3f55' }, ticks: { color: '#8fa3b8' } },
+      x: { grid: { display: false }, ticks: { color: '#8fa3b8' } }
+    }
+  };
+
+  // Severity distribution
+  new Chart(document.getElementById('severityChart'), {
+    type: 'bar',
+    data: {
+      labels: ['High (1)', 'Medium (2)', 'Low (3)'],
+      datasets: [{ data: [21606, 195832, 1286712],
+        backgroundColor: ['#e63946', '#f39c12', '#2ecc71'], borderRadius: 6 }]
+    },
+    options: { ...chartDefaults, plugins: { legend: { display: false } } }
+  });
+
+  // Weather
+  new Chart(document.getElementById('weatherChart'), {
+    type: 'bar',
+    data: {
+      labels: ['Fine\n(no wind)', 'Raining\n(no wind)', 'Unknown', 'Other', 'Fog/Mist'],
+      datasets: [{ data: [1198000, 204000, 28000, 22000, 9000],
+        backgroundColor: '#3498db', borderRadius: 6 }]
+    },
+    options: { ...chartDefaults, plugins: { legend: { display: false } } }
+  });
+
+  // Speed
+  new Chart(document.getElementById('speedChart'), {
+    type: 'bar',
+    data: {
+      labels: ['20', '30', '40', '50', '60', '70'],
+      datasets: [{ data: [12000, 968000, 122000, 48000, 237000, 102000],
+        backgroundColor: '#e8a020', borderRadius: 6 }]
+    },
+    options: {
+      ...chartDefaults,
+      scales: {
+        y: { grid: { color: '#2a3f55' }, ticks: { color: '#8fa3b8' } },
+        x: { title: { display: true, text: 'Speed Limit (mph)', color: '#8fa3b8' },
+          grid: { display: false }, ticks: { color: '#8fa3b8' } }
+      },
+      plugins: { legend: { display: false } }
+    }
+  });
+
+  // Road surface
+  new Chart(document.getElementById('surfaceChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Normal', 'Wet/Damp', 'Frost/Ice', 'Snow', 'Flood'],
+      datasets: [{ data: [894000, 521000, 62000, 18000, 9150],
+        backgroundColor: ['#27ae60','#3498db','#e63946','#9b59b6','#e67e22'],
+        borderWidth: 0 }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { display: true, position: 'right',
+          labels: { color: '#8fa3b8', font: { size: 11 } } }
+      }
+    }
+  });
+}
+
+// ── Init ────────────────────────────────────────────────────────────────────
+loadPoliceForces();
+loadDashboard();
+buildEDACharts();
+</script>
+</body>
+</html>

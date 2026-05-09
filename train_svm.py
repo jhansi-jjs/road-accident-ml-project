@@ -1,20 +1,116 @@
-import pandas as pd
-from sklearn.model_selection import train_test_split
-from sklearn.svm import SVC
+
+
+import time
+from pathlib import Path
+
 import joblib
+import matplotlib.pyplot as plt
+import pandas as pd
+import seaborn as sns
+from sklearn.svm import LinearSVC
+from sklearn.metrics import accuracy_score, classification_report, confusion_matrix
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import StandardScaler
+from sklearn.pipeline import Pipeline
 
-data = pd.read_csv("outputs/cleaned_dataset.csv")
+# ── Paths ─────────────────────────────────────────────────────────────────────
+ROOT          = Path(__file__).resolve().parent
+PROCESSED_CSV = ROOT / "outputs" / "cleaned_dataset.csv"
+MODEL_OUT     = ROOT / "models" / "svm_model.pkl"
+RESULTS_DIR   = ROOT / "results"
+CM_OUT        = RESULTS_DIR / "svm_confusion_matrix.png"
 
-X = data.drop("Accident_Severity", axis=1)
-y = data["Accident_Severity"]
+TARGET       = "Accident_Severity"
+TEST_SIZE    = 0.2
+RANDOM_STATE = 42
 
-X_train, X_test, y_train, y_test = train_test_split(
-    X, y, test_size=0.2, random_state=42
-)
 
-model = SVC(kernel='rbf')
-model.fit(X_train, y_train)
+def load_data():
+    print(f"[INFO] Loading processed dataset: {PROCESSED_CSV}")
+    df = pd.read_csv(PROCESSED_CSV)
+    print(f"[INFO] Loaded {df.shape[0]:,} rows x {df.shape[1]} columns")
 
-joblib.dump(model, "models/svm_model.pkl")
+    X = df.drop(columns=[TARGET])
+    y = df[TARGET]
 
-print("SVM model trained")
+    # Fix: encode leftover string columns
+    str_cols = X.select_dtypes(include=['object', 'string']).columns.tolist()
+    if str_cols:
+        print(f"[INFO] One-hot encoding leftover string columns: {str_cols}")
+        X = pd.get_dummies(X, columns=str_cols, drop_first=True)
+
+    X = X.astype(float)
+    print(f"[INFO] Final feature matrix: {X.shape[0]:,} rows x {X.shape[1]} columns")
+    return X, y
+
+
+def main():
+    # 1. Load data
+    X, y = load_data()
+
+    # 2. Train-test split
+    print("\n[INFO] Splitting data (test_size=0.2, random_state=42) ...")
+    X_train, X_test, y_train, y_test = train_test_split(
+        X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE
+    )
+    print(f"[INFO] Train: {len(X_train):,} rows  |  Test: {len(X_test):,} rows")
+
+    # 3. Build pipeline: scaler + LinearSVC
+    # LinearSVC requires feature scaling and runs in practical time on large data.
+    # max_iter=2000 ensures convergence on this dataset size.
+    print("\n[INFO] Training LinearSVC pipeline ...")
+    pipeline = Pipeline([
+        ("scaler", StandardScaler()),
+        ("svm",    LinearSVC(
+                       C=1.0,
+                       max_iter=2000,
+                       random_state=RANDOM_STATE,
+                       class_weight="balanced",  # handles class imbalance
+                   )),
+    ])
+
+    t0 = time.time()
+    pipeline.fit(X_train, y_train)
+    elapsed = time.time() - t0
+    print(f"[INFO] Training completed in {elapsed:.1f}s")
+
+    # 4. Evaluate
+    y_pred = pipeline.predict(X_test)
+    acc = accuracy_score(y_test, y_pred)
+
+    print(f"\n[RESULT] Test Accuracy: {acc:.4f}  ({acc * 100:.2f}%)")
+    print("\n[RESULT] Classification Report:")
+    print(classification_report(
+        y_test, y_pred,
+        labels=[1, 2, 3],
+        target_names=["High(1)", "Medium(2)", "Low(3)"],
+        zero_division=0,
+    ))
+
+    # 5. Confusion matrix
+    cm = confusion_matrix(y_test, y_pred, labels=[1, 2, 3])
+    RESULTS_DIR.mkdir(exist_ok=True)
+
+    fig, ax = plt.subplots(figsize=(6, 5))
+    sns.heatmap(
+        cm, annot=True, fmt="d", cmap="Oranges",
+        xticklabels=["High(1)", "Medium(2)", "Low(3)"],
+        yticklabels=["High(1)", "Medium(2)", "Low(3)"],
+        ax=ax,
+    )
+    ax.set_title("SVM (LinearSVC) — Confusion Matrix")
+    ax.set_xlabel("Predicted")
+    ax.set_ylabel("Actual")
+    plt.tight_layout()
+    fig.savefig(CM_OUT, dpi=150)
+    plt.close(fig)
+    print(f"\n[SAVED] Confusion matrix  -> {CM_OUT}")
+
+    # 6. Save model
+    MODEL_OUT.parent.mkdir(exist_ok=True)
+    joblib.dump(pipeline, MODEL_OUT)
+    print(f"[SAVED] Model             -> {MODEL_OUT}")
+
+
+if __name__ == "__main__":
+    main()
