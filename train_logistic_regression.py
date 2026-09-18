@@ -32,28 +32,28 @@ TEST_SIZE    = 0.2
 RANDOM_STATE = 42
 
 
-def load_data():
+def load_data(): #load and preprocess dataset
     print(f"[INFO] Loading processed dataset: {PROCESSED_CSV}")
     df = pd.read_csv(PROCESSED_CSV)
     print(f"[INFO] Loaded {df.shape[0]:,} rows x {df.shape[1]} columns")
-
-    X = df.drop(columns=[TARGET])
-    y = df[TARGET]
+                    #prints number of rows and columns in the loaded dataset
+    X = df.drop(columns=[TARGET]) #Contains input features.
+    y = df[TARGET]  #Contains labels.
 
     # Fix: encode leftover string columns
     str_cols = X.select_dtypes(include=['object', 'string']).columns.tolist()
-    if str_cols:
+    if str_cols:                                                     #Converts into Python list.
         print(f"[INFO] One-hot encoding leftover string columns: {str_cols}")
         X = pd.get_dummies(X, columns=str_cols, drop_first=True)
 
     X = X.astype(float)
     print(f"[INFO] Final feature matrix: {X.shape[0]:,} rows x {X.shape[1]} columns")
-    return X, y
+    return X, y #Sends processed features and target back.
 
 
 def main():
     # 1. Load data
-    X, y = load_data()
+    X, y = load_data() #Calls preprocessing function.
 
     # 2. Train-test split
     print("\n[INFO] Splitting data (test_size=0.2, random_state=42) ...")
@@ -69,7 +69,7 @@ def main():
     pipeline = Pipeline([
         ("scaler", StandardScaler()),
         ("lr",     LogisticRegression(
-                       solver="saga",
+                       solver="saga",  #supports multiclass classification
                        max_iter=1000,
                        random_state=RANDOM_STATE,
                        class_weight="balanced",
@@ -78,7 +78,13 @@ def main():
     ])
 
     t0 = time.time()
-    pipeline.fit(X_train, y_train)
+    pipeline.fit(X_train, y_train)  #learning happens.
+
+#1. StandardScaler fits on training data
+ #2. Features scaled
+#3. Logistic Regression learns weights
+#4. Decision boundary created
+
     elapsed = time.time() - t0
     print(f"[INFO] Training completed in {elapsed:.1f}s")
 
@@ -100,7 +106,7 @@ def main():
     RESULTS_DIR.mkdir(exist_ok=True)
 
     fig, ax = plt.subplots(figsize=(6, 5))
-    sns.heatmap(
+    sns.heatmap(                                 #Visualizes confusion matrix.
         cm, annot=True, fmt="d", cmap="Purples",
         xticklabels=["High(1)", "Medium(2)", "Low(3)"],
         yticklabels=["High(1)", "Medium(2)", "Low(3)"],

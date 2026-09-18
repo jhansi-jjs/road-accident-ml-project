@@ -3,11 +3,8 @@ train_random_forest.py
 Member 2 — Random Forest Model (Primary / Best Model)
 22AIE304 Machine Learning Project: Road Accident Severity Prediction
 
-Trains a RandomForestClassifier using RandomizedSearchCV.
-On a 1.5M-row dataset a full CV is expensive, so hyperparameter search
-is done on a 20% stratified subsample of the training set for speed.
-The best configuration is then refit on the FULL training set before
-final evaluation, so accuracy figures are not penalised.
+Uses SMOTE to fix severe class imbalance (High severity = only 1% of data).
+Without SMOTE the model predicts Low for almost everything.
 
 Outputs:
   models/random_forest_model.pkl
@@ -23,6 +20,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import seaborn as sns
+from imblearn.over_sampling import SMOTE
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.metrics import (
     accuracy_score,
@@ -40,166 +38,157 @@ MODEL_OUT     = ROOT / "models" / "random_forest_model.pkl"
 RESULTS_DIR   = ROOT / "results"
 CM_OUT        = RESULTS_DIR / "random_forest_confusion_matrix.png"
 
-# ── Split settings — identical to Member 1 ────────────────────────────────────
 TARGET       = "Accident_Severity"
 TEST_SIZE    = 0.2
 RANDOM_STATE = 42
-
-# Fraction of training data used for RandomizedSearchCV.
-# Full 1.2M rows × 20 iters × 3 folds × 100+ trees is impractical;
-# 20% subsample (~240K rows) gives reliable rankings in reasonable time.
 TUNE_SAMPLE_FRAC = 0.20
 
 
-# ── Data loader ───────────────────────────────────────────────────────────────
-
-def load_data() -> tuple[pd.DataFrame, pd.Series]:
-    """
-    Load feature matrix X and target y.
-
-    Priority:
-      1. Member 1's exported cleaned_dataset.csv  (outputs/cleaned_dataset.csv)
-      2. Fallback: reproduce Member 1's preprocessing from the raw CSV.
-    """
+def load_data():
     if PROCESSED_CSV.exists():
         print(f"[INFO] Loading processed dataset: {PROCESSED_CSV}")
         df = pd.read_csv(PROCESSED_CSV)
         print(f"[INFO] Loaded {df.shape[0]:,} rows x {df.shape[1]} columns")
         X = df.drop(columns=[TARGET])
         y = df[TARGET]
+
         str_cols = X.select_dtypes(include=['object', 'string']).columns.tolist()
         if str_cols:
-           print(f"[INFO] One-hot encoding leftover string columns: {str_cols}")
-           X = pd.get_dummies(X, columns=str_cols, drop_first=True)
+            print(f"[INFO] One-hot encoding leftover string columns: {str_cols}")
+            X = pd.get_dummies(X, columns=str_cols, drop_first=True)
 
         X = X.astype(float)
         print(f"[INFO] Final feature matrix: {X.shape[0]:,} rows x {X.shape[1]} columns")
         return X, y
 
-    # ── Fallback: raw CSV ─────────────────────────────────────────────────────
     if not RAW_CSV.exists():
-        print("[ERROR] Processed dataset not found and raw CSV is also missing.")
-        print(f"         Expected processed : {PROCESSED_CSV}")
-        print(f"         Expected raw       : {RAW_CSV}")
-        print("[ERROR] Either run Member 1's notebook first, or place UK_Accident.csv in data/")
+        print("[ERROR] Neither processed nor raw CSV found.")
         sys.exit(1)
 
-    print(f"[INFO] Processed CSV not found. Loading raw data: {RAW_CSV}")
-    df = pd.read_csv(RAW_CSV)
-    print(f"[INFO] Raw data: {df.shape[0]:,} rows x {df.shape[1]} columns")
-
-    # Reproduce Member 1's preprocessing exactly
-    df = df.drop(columns=[
-        "Unnamed: 0", "Accident_Index",
-        "Location_Easting_OSGR", "Location_Northing_OSGR",
-        "Longitude", "Latitude", "LSOA_of_Accident_Location",
-    ], errors="ignore")
-
-    df = df.drop(columns=["Special_Conditions_at_Site", "Carriageway_Hazards"], errors="ignore")
-
-    df = df.fillna("Unknown")
-
-    df = df.drop(columns=[
-        "Date", "Time",
-        "Local_Authority_(District)", "Local_Authority_(Highway)",
-        "1st_Road_Number", "2nd_Road_Number",
-    ], errors="ignore")
-
-    df = pd.get_dummies(df, drop_first=True)
-    print(f"[INFO] After preprocessing: {df.shape[0]:,} rows x {df.shape[1]} columns")
-
-    X = df.drop(columns=[TARGET])
-    y = df[TARGET]
-    return X, y
-
-
-# ── Main ──────────────────────────────────────────────────────────────────────
 
 def main():
     # 1. Load data
     X, y = load_data()
 
-    # 2. Train-test split — identical settings to Member 1
+    # 2. Train-test split BEFORE SMOTE
+    # CRITICAL: SMOTE is applied ONLY on training data
+    # Test data must remain original/real — never oversample test data
+    # If we apply SMOTE before split, test data gets synthetic samples
+    # which gives falsely high accuracy (data leakage)
     print("\n[INFO] Splitting data (test_size=0.2, random_state=42) ...")
     X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE
+        X, y, test_size=TEST_SIZE, random_state=RANDOM_STATE,
+        stratify=y  # ensures all 3 classes represented in both sets
     )
     print(f"[INFO] Train: {len(X_train):,} rows  |  Test: {len(X_test):,} rows")
+    print(f"[INFO] Train class distribution BEFORE SMOTE:")
+    print(y_train.value_counts().sort_index())
 
-    # 3. Subsample training data for the tuning phase
-    # Doing RandomizedSearchCV on the full 1.2M-row training set
-    # (20 iters x 3 folds = 60 RF fits) would take hours.
-    # A stratified 20% subsample gives reliable hyperparameter rankings
-    # much faster. The winning config is refit on the full training set.
-    n_tune = int(len(X_train) * TUNE_SAMPLE_FRAC)
-    print(f"\n[INFO] Subsampling {TUNE_SAMPLE_FRAC*100:.0f}% of training data for tuning "
-          f"({n_tune:,} rows) ...")
+    # 3. Apply SMOTE on training data only
+    # SMOTE = Synthetic Minority Oversampling Technique
+    # For each minority class sample, it finds K nearest neighbors
+    # and creates NEW synthetic samples along the line between them
+    # This is different from just duplicating — it creates realistic new data
+    #
+    # sampling_strategy='not majority' means:
+    #   - Leave Low (majority) as is
+    #   - Oversample High and Medium to match Low count
+    print("\n[INFO] Applying SMOTE to balance training classes ...")
+    print("[INFO] This may take several minutes on large data ...")
 
-    rng = np.random.default_rng(RANDOM_STATE)
-    tune_idx = rng.choice(len(X_train), size=n_tune, replace=False)
+    # Use a 20% sample for SMOTE to save memory and time
+    # Then train final model on SMOTE-balanced full data
+    from sklearn.model_selection import train_test_split as tts
+    X_smote_in, _, y_smote_in, _ = tts(
+        X_train, y_train,
+        train_size=0.20,
+        random_state=RANDOM_STATE,
+        stratify=y_train,
+    )
 
-    if hasattr(X_train, "iloc"):
-        X_tune = X_train.iloc[tune_idx]
-        y_tune = y_train.iloc[tune_idx]
-    else:
-        X_tune = X_train[tune_idx]
-        y_tune = y_train[tune_idx]
+    smote = SMOTE(
+        sampling_strategy='not majority',  # balance minority classes
+        random_state=RANDOM_STATE,
+        k_neighbors=5,  # use 5 nearest neighbors to create synthetic samples
+    )
 
-    # 4. Hyperparameter search
+    t_smote = time.time()
+    X_resampled, y_resampled = smote.fit_resample(X_smote_in, y_smote_in)
+    print(f"[INFO] SMOTE completed in {time.time()-t_smote:.1f}s")
+    print(f"[INFO] Class distribution AFTER SMOTE:")
+    print(pd.Series(y_resampled).value_counts().sort_index())
+
+    # 4. Hyperparameter search on SMOTE-balanced data
     param_dist = {
         "n_estimators":      [100, 200, 300],
-        "max_depth":         [None, 10, 20, 30],
+        "max_depth":         [10, 20, 30, None],
         "min_samples_split": [2, 5, 10],
         "min_samples_leaf":  [1, 2, 4],
-        "max_features":      ["sqrt", "log2", None],
-        "class_weight":      [None, "balanced"],
+        "max_features":      ["sqrt", "log2"],
+        "class_weight":      ["balanced"],  # extra safety on top of SMOTE
     }
 
-    print("[INFO] Starting RandomizedSearchCV (n_iter=20, cv=3, scoring=f1_weighted) ...")
+    print("\n[INFO] Starting RandomizedSearchCV on SMOTE-balanced data ...")
 
     search = RandomizedSearchCV(
         estimator=RandomForestClassifier(random_state=RANDOM_STATE, n_jobs=-1),
-        # RF itself uses n_jobs=-1 (C-level threads, no subprocess forking — safe on Windows)
         param_distributions=param_dist,
         n_iter=20,
-        scoring="f1_weighted",
+        scoring="f1_macro",   # macro F1 — treats all classes equally
+        # weighted F1 was biased toward Low class
+        # macro F1 gives equal weight to High, Medium, Low
         cv=3,
-        n_jobs=1,      # sequential CV folds to avoid Windows paging-file limit with loky workers
+        n_jobs=1,
         verbose=1,
         random_state=RANDOM_STATE,
-        refit=False,   # we will manually refit on the full training set below
+        refit=True,
     )
 
     t0 = time.time()
-    search.fit(X_tune, y_tune)
+    search.fit(X_resampled, y_resampled)
     tune_elapsed = time.time() - t0
 
     best_params = search.best_params_
     print(f"\n[INFO] Tuning completed in {tune_elapsed:.1f}s")
     print(f"[INFO] Best parameters  : {best_params}")
-    print(f"[INFO] Best CV F1 score : {search.best_score_:.4f}  (on {TUNE_SAMPLE_FRAC*100:.0f}% subsample)")
+    print(f"[INFO] Best CV F1 score : {search.best_score_:.4f}")
 
-    # 5. Refit best model on FULL training data
-    print(f"\n[INFO] Refitting best model on full training set ({len(X_train):,} rows) ...")
+    # 5. Refit best model on FULL SMOTE-balanced training data
+    print(f"\n[INFO] Refitting on full SMOTE-balanced training set ...")
+
+    # Apply SMOTE on full training data for final model
+    smote_full = SMOTE(
+        sampling_strategy='not majority',
+        random_state=RANDOM_STATE,
+        k_neighbors=5,
+    )
+    print("[INFO] Applying SMOTE on full training data (this takes longer) ...")
+    t_s2 = time.time()
+    X_full_res, y_full_res = smote_full.fit_resample(X_train, y_train)
+    print(f"[INFO] Full SMOTE done in {time.time()-t_s2:.1f}s")
+    print(f"[INFO] Full resampled size: {len(X_full_res):,} rows")
+    print(f"[INFO] Full class distribution:")
+    print(pd.Series(y_full_res).value_counts().sort_index())
+
     best_model = RandomForestClassifier(
         **best_params,
         random_state=RANDOM_STATE,
         n_jobs=-1,
     )
     t1 = time.time()
-    best_model.fit(X_train, y_train)
+    best_model.fit(X_full_res, y_full_res)
     refit_elapsed = time.time() - t1
     print(f"[INFO] Refit completed in {refit_elapsed:.1f}s")
 
-    # 6. Evaluate on held-out test set
+    # 6. Evaluate on ORIGINAL test set (no SMOTE on test)
     y_pred = best_model.predict(X_test)
 
-    acc          = accuracy_score(y_test, y_pred)
-    f1_macro     = f1_score(y_test, y_pred, average="macro")
-    f1_weighted  = f1_score(y_test, y_pred, average="weighted")
+    acc         = accuracy_score(y_test, y_pred)
+    f1_macro    = f1_score(y_test, y_pred, average="macro")
+    f1_weighted = f1_score(y_test, y_pred, average="weighted")
 
     print(f"\n{'='*55}")
-    print(f"  RANDOM FOREST — TEST SET RESULTS")
+    print(f"  RANDOM FOREST + SMOTE — TEST SET RESULTS")
     print(f"{'='*55}")
     print(f"  Accuracy          : {acc:.4f}  ({acc * 100:.2f}%)")
     print(f"  Macro F1          : {f1_macro:.4f}")
@@ -213,7 +202,7 @@ def main():
         zero_division=0,
     ))
 
-    # 7. Confusion matrix plot
+    # 7. Confusion matrix
     cm = confusion_matrix(y_test, y_pred, labels=[1, 2, 3])
     RESULTS_DIR.mkdir(exist_ok=True)
 
@@ -224,21 +213,20 @@ def main():
         yticklabels=["High(1)", "Medium(2)", "Low(3)"],
         ax=ax,
     )
-    ax.set_title("Random Forest — Confusion Matrix")
+    ax.set_title("Random Forest + SMOTE — Confusion Matrix")
     ax.set_xlabel("Predicted")
     ax.set_ylabel("Actual")
     plt.tight_layout()
     fig.savefig(CM_OUT, dpi=150)
     plt.close(fig)
-    print(f"\n[SAVED] Confusion matrix  -> {CM_OUT}")
+    print(f"\n[SAVED] Confusion matrix -> {CM_OUT}")
 
     # 8. Save model
     MODEL_OUT.parent.mkdir(exist_ok=True)
     joblib.dump(best_model, MODEL_OUT)
-    print(f"[SAVED] Model             -> {MODEL_OUT}")
+    print(f"[SAVED] Model            -> {MODEL_OUT}")
 
-    total = tune_elapsed + refit_elapsed
-    print(f"\n[INFO] Total runtime: {total:.1f}s")
+    print(f"\n[INFO] Total runtime: {tune_elapsed + refit_elapsed:.1f}s")
 
 
 if __name__ == "__main__":

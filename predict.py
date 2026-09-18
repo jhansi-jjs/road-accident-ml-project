@@ -9,7 +9,7 @@ import pandas as pd
 
 # ── Load model ────────────────────────────────────────────────────────────────
 model = joblib.load("models/random_forest_model.pkl")
-
+#Model expects EXACT SAME columns used during training.
 FEATURE_COLUMNS = [
     'Police_Force', 'Number_of_Vehicles', 'Number_of_Casualties',
     'Day_of_Week', '1st_Road_Class', 'Speed_limit', '2nd_Road_Class', 'Year',
@@ -95,8 +95,8 @@ POLICE_FORCE_MAP = {
     "North Wales": 60,
 }
 
-
-def ask_int(prompt, min_val, max_val):
+ 
+def ask_int(prompt, min_val, max_val):      #Reusable input function.
     while True:
         try:
             val = int(input(prompt))
@@ -109,7 +109,7 @@ def ask_int(prompt, min_val, max_val):
 
 def ask_choice(prompt, options):
     print(prompt)
-    for i, opt in enumerate(options, 1):
+    for i, opt in enumerate(options, 1):  #enumerate (Adds numbering.) #1.monday, 2.tuesday, etc.
         print(f"  {i}. {opt}")
     while True:
         try:

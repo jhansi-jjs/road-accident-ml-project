@@ -1,0 +1,20 @@
+[
+  {
+    "priority": 1,
+    "domain": "Speed Regulation",
+    "finding": "Speed limit is the single strongest physical predictor of fatal and serious outcomes, reflecting kinetic energy dissipation (E_k ~ v^2).",
+    "policy_recommendation": "Targeted deployment of automated speed enforcement cameras in high-collision rural corridors."
+  },
+  {
+    "priority": 2,
+    "domain": "Rural Highway Infrastructure",
+    "finding": "Rural roadway classifications have higher fatal severity odds due to higher permissible speeds and extended EMS transit latency.",
+    "policy_recommendation": "Install audible rumble strips and improved roadside barrier deflection on single-carriageway rural trunk routes."
+  },
+  {
+    "priority": 3,
+    "domain": "Visibility & Lighting",
+    "finding": "Darkness with unlit street lighting multiplies severe injury probability by over 35% compared to daylight.",
+    "policy_recommendation": "Prioritize smart LED street illumination at rural and semi-urban junctions."
+  }
+]

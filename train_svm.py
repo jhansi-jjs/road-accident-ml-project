@@ -95,6 +95,7 @@ def main():
     sns.heatmap(
         cm, annot=True, fmt="d", cmap="Oranges",
         xticklabels=["High(1)", "Medium(2)", "Low(3)"],
+        
         yticklabels=["High(1)", "Medium(2)", "Low(3)"],
         ax=ax,
     )

@@ -4,4 +4,5 @@ __pycache__/
 *.pyc
 data/
 outputs/
-models/*.pkl
+models/random_forest_model.pkl
+*.exe

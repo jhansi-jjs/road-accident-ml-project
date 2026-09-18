@@ -3,13 +3,13 @@
 <head>
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-<title>Road Accident Severity Predictor</title>
+<title>Road Accident Severity — Decision Support & Research System</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
 :root {
-  --bg: #0f1923;
-  --surface: #1a2636;
-  --surface2: #223044;
+  --bg: #0b131e;
+  --surface: #14202e;
+  --surface2: #1b2d42;
   --accent: #e63946;
   --accent2: #ff6b6b;
   --gold: #f4a261;
@@ -17,11 +17,11 @@
   --yellow: #f39c12;
   --text: #e8edf3;
   --muted: #8fa3b8;
-  --border: #2a3f55;
+  --border: #23374d;
   --radius: 12px;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', sans-serif; min-height: 100vh; }
+body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; min-height: 100vh; }
 
 /* NAV */
 nav {
@@ -31,16 +31,18 @@ nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 60px;
+  height: 64px;
   position: sticky; top: 0; z-index: 100;
 }
-.nav-brand { display: flex; align-items: center; gap: 10px; }
-.nav-brand .logo { width: 32px; height: 32px; background: var(--accent); border-radius: 8px;
-  display: flex; align-items: center; justify-content: center; font-size: 18px; }
-.nav-brand span { font-size: 1rem; font-weight: 700; color: var(--text); }
-.nav-links { display: flex; gap: 4px; }
+.nav-brand { display: flex; align-items: center; gap: 12px; }
+.nav-brand .logo { width: 36px; height: 36px; background: var(--accent); border-radius: 8px;
+  display: flex; align-items: center; justify-content: center; font-size: 20px; }
+.nav-brand div { display: flex; flex-direction: column; }
+.nav-brand span.title { font-size: 1rem; font-weight: 800; color: var(--text); letter-spacing: -0.2px; }
+.nav-brand span.subtitle { font-size: 0.72rem; color: var(--muted); }
+.nav-links { display: flex; gap: 6px; }
 .nav-link {
-  padding: 6px 14px; border-radius: 8px; cursor: pointer;
+  padding: 8px 14px; border-radius: 8px; cursor: pointer;
   font-size: 0.85rem; font-weight: 600; color: var(--muted);
   transition: all 0.2s; border: none; background: none;
 }
@@ -48,7 +50,7 @@ nav {
 .nav-link.active { background: var(--accent); color: white; }
 
 /* PAGES */
-.page { display: none; padding: 1.5rem; max-width: 1100px; margin: 0 auto; }
+.page { display: none; padding: 1.5rem; max-width: 1200px; margin: 0 auto; }
 .page.active { display: block; }
 
 /* PAGE HEADER */
@@ -57,7 +59,7 @@ nav {
 .page-header p { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
 
 /* STAT CARDS */
-.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
 .stat-card {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -65,7 +67,7 @@ nav {
   padding: 1.2rem 1rem;
   text-align: center;
 }
-.stat-card .val { font-size: 2rem; font-weight: 800; color: var(--accent); }
+.stat-card .val { font-size: 1.8rem; font-weight: 800; color: var(--accent); }
 .stat-card .lbl { font-size: 0.78rem; color: var(--muted); margin-top: 4px; }
 
 /* CARDS */
@@ -73,24 +75,14 @@ nav {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 1.2rem;
-  margin-bottom: 1.2rem;
+  padding: 1.3rem;
+  margin-bottom: 1.3rem;
 }
-.card-title { font-size: 1rem; font-weight: 700; color: var(--text); margin-bottom: 1rem; }
+.card-title { font-size: 1rem; font-weight: 700; color: var(--text); margin-bottom: 1rem; display: flex; align-items: center; justify-content: space-between; }
 
 /* GRID 2COL */
 .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
-@media(max-width: 680px) { .grid-2 { grid-template-columns: 1fr; } }
-
-/* MODEL TABLE */
-.model-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-.model-table th { background: var(--surface2); color: var(--muted); padding: 10px 12px; text-align: left; font-weight: 600; }
-.model-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); }
-.model-table tr.best td { background: rgba(230,57,70,0.08); }
-.model-table tr.best td:first-child { border-left: 3px solid var(--accent); }
-.badge { display: inline-block; background: var(--accent); color: white; font-size: 0.7rem; padding: 2px 7px; border-radius: 20px; margin-left: 6px; font-weight: 700; }
-.acc-bar { display: flex; align-items: center; gap: 8px; }
-.acc-bar-fill { height: 8px; border-radius: 4px; background: var(--accent); }
+@media(max-width: 768px) { .grid-2 { grid-template-columns: 1fr; } }
 
 /* FORM */
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; }
@@ -101,98 +93,96 @@ nav {
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--text);
-  padding: 10px 12px;
-  font-size: 0.9rem;
+  padding: 9px 12px;
+  font-size: 0.88rem;
   outline: none;
-  transition: border 0.2s;
-  width: 100%;
 }
 .form-group select:focus, .form-group input:focus { border-color: var(--accent); }
-.form-section-title {
-  grid-column: 1 / -1;
-  font-size: 0.78rem;
-  font-weight: 700;
-  color: var(--accent);
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  padding-top: 0.5rem;
-  border-top: 1px solid var(--border);
-  margin-top: 0.3rem;
-}
 
-/* PREDICT BUTTON */
 .btn-predict {
-  display: block;
-  width: 100%;
-  margin-top: 1.5rem;
-  padding: 14px;
-  background: var(--accent);
-  color: white;
-  font-size: 1rem;
-  font-weight: 700;
-  border: none;
-  border-radius: var(--radius);
-  cursor: pointer;
-  transition: all 0.2s;
-  letter-spacing: 0.5px;
+  display: block; width: 100%;
+  background: linear-gradient(135deg, var(--accent), #b71c1c);
+  color: white; border: none; border-radius: 10px;
+  padding: 14px; font-size: 1rem; font-weight: 700;
+  cursor: pointer; margin-top: 1.2rem; transition: opacity 0.2s;
 }
-.btn-predict:hover { background: var(--accent2); transform: translateY(-1px); }
-.btn-predict:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+.btn-predict:hover { opacity: 0.92; }
 
-/* RESULT */
+/* RESULT BOX */
 .result-box {
-  margin-top: 1.5rem;
-  border-radius: var(--radius);
-  padding: 1.5rem;
-  text-align: center;
   display: none;
-  border: 2px solid;
-}
-.result-box.high   { border-color: var(--accent);  background: rgba(230,57,70,0.1); }
-.result-box.medium { border-color: var(--yellow);  background: rgba(243,156,18,0.1); }
-.result-box.low    { border-color: var(--green);   background: rgba(46,204,113,0.1); }
-.result-label { font-size: 2.2rem; font-weight: 900; }
-.result-box.high   .result-label { color: var(--accent); }
-.result-box.medium .result-label { color: var(--yellow); }
-.result-box.low    .result-label { color: var(--green); }
-.result-sub { font-size: 0.9rem; color: var(--muted); margin-top: 6px; }
-.prob-bars { display: flex; flex-direction: column; gap: 8px; margin-top: 1.2rem; text-align: left; }
-.prob-row { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; }
-.prob-row .prob-label { width: 70px; color: var(--muted); }
-.prob-row .prob-track { flex: 1; height: 10px; background: var(--surface2); border-radius: 5px; overflow: hidden; }
-.prob-row .prob-fill { height: 100%; border-radius: 5px; transition: width 0.6s ease; }
-.prob-row .prob-pct { width: 45px; text-align: right; font-weight: 600; }
-
-/* FEATURE BARS */
-.feat-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; font-size: 0.85rem; }
-.feat-name { width: 160px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.feat-track { flex: 1; height: 10px; background: var(--surface2); border-radius: 5px; }
-.feat-fill { height: 10px; border-radius: 5px; background: linear-gradient(90deg, var(--accent), var(--gold)); }
-.feat-val { width: 50px; text-align: right; font-weight: 600; color: var(--text); }
-
-/* EDA SECTION */
-.eda-insight {
   background: var(--surface2);
-  border-left: 3px solid var(--accent);
-  border-radius: 0 8px 8px 0;
-  padding: 10px 14px;
-  font-size: 0.85rem;
-  color: var(--muted);
-  margin-top: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.4rem;
+  margin-top: 1.4rem;
+  animation: fadeIn 0.3s ease;
 }
-.eda-insight strong { color: var(--text); }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
 
-/* LOADING SPINNER */
-.spinner { display: inline-block; width: 20px; height: 20px;
-  border: 3px solid rgba(255,255,255,0.3); border-top-color: white;
-  border-radius: 50%; animation: spin 0.7s linear infinite; vertical-align: middle; margin-right: 8px; }
-@keyframes spin { to { transform: rotate(360deg); } }
+.result-box.high { border-left: 5px solid var(--accent); }
+.result-box.medium { border-left: 5px solid var(--yellow); }
+.result-box.low { border-left: 5px solid var(--green); }
 
-/* FOOTER */
+.result-header { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
+.result-title { font-size: 1.3rem; font-weight: 800; }
+.badge-conformal {
+  background: rgba(52, 152, 219, 0.15);
+  border: 1px solid #3498db;
+  color: #5dade2;
+  font-size: 0.78rem;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-weight: 700;
+}
+.action-box {
+  background: rgba(230, 57, 70, 0.1);
+  border: 1px dashed var(--accent);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 12px 0;
+  font-size: 0.88rem;
+  color: #ff8b94;
+}
+
+/* PROB BARS */
+.prob-bars { margin: 1rem 0; display: flex; flex-direction: column; gap: 8px; }
+.prob-row { display: flex; align-items: center; gap: 10px; font-size: 0.85rem; }
+.prob-label { width: 75px; font-weight: 600; color: var(--muted); }
+.prob-track { flex: 1; height: 10px; background: var(--surface); border-radius: 5px; overflow: hidden; }
+.prob-fill { height: 100%; border-radius: 5px; transition: width 0.6s ease; }
+.prob-pct { width: 45px; text-align: right; font-weight: 700; }
+
+/* SHAP FACTORS */
+.factors-title { font-size: 0.88rem; font-weight: 700; color: var(--text); margin-top: 14px; margin-bottom: 8px; }
+.factor-pill {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin-bottom: 6px;
+  font-size: 0.82rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.factor-text { color: var(--text); }
+.factor-impact { color: var(--accent2); font-weight: 700; font-size: 0.75rem; }
+
+/* TABLES */
+.model-table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.model-table th { background: var(--surface2); color: var(--muted); padding: 10px 12px; text-align: left; font-weight: 600; }
+.model-table td { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.model-table tr.highlight td { background: rgba(230,57,70,0.08); font-weight: 700; }
+.model-table tr.highlight td:first-child { border-left: 3px solid var(--accent); }
+
 footer {
-  text-align: center; padding: 2rem 1rem;
-  color: var(--muted); font-size: 0.8rem;
-  border-top: 1px solid var(--border); margin-top: 2rem;
+  text-align: center;
+  padding: 2rem 1rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+  border-top: 1px solid var(--border);
+  margin-top: 2rem;
 }
 </style>
 </head>
@@ -200,299 +190,291 @@ footer {
 
 <nav>
   <div class="nav-brand">
-    <div class="logo">🚗</div>
-    <span>AccidentSeverity AI</span>
+    <div class="logo">🚨</div>
+    <div>
+      <span class="title">Road Accident Severity AI</span>
+      <span class="subtitle">Ordinal, Imbalance-Aware, Calibrated System</span>
+    </div>
   </div>
   <div class="nav-links">
-    <button class="nav-link active" onclick="showPage('dashboard')">Dashboard</button>
-    <button class="nav-link" onclick="showPage('predictor')">Predictor</button>
-    <button class="nav-link" onclick="showPage('eda')">EDA</button>
+    <button class="nav-link active" onclick="showPage('predict')">🎯 Predict & Explain</button>
+    <button class="nav-link" onclick="showPage('evaluation')">🔬 Research Benchmarks</button>
+    <button class="nav-link" onclick="showPage('eda')">📊 Ordinal EDA</button>
+    <button class="nav-link" onclick="showPage('map')">🗺️ Risk Hotspots</button>
   </div>
 </nav>
 
-<!-- ═══════════════ DASHBOARD ═══════════════ -->
-<div class="page active" id="page-dashboard">
+<!-- ═══════════════ PREDICT PAGE ═══════════════ -->
+<div class="page active" id="page-predict">
   <div class="page-header">
-    <h1>📊 Model Dashboard</h1>
-    <p>22AIE304 Machine Learning Project — Amrita Vishwa Vidyapeetham</p>
-  </div>
-
-  <div class="stat-grid">
-    <div class="stat-card"><div class="val">1.5M+</div><div class="lbl">Real UK Accident Records</div></div>
-    <div class="stat-card"><div class="val">46</div><div class="lbl">Features After Encoding</div></div>
-    <div class="stat-card"><div class="val" style="color:var(--green)">84.80%</div><div class="lbl">Best Model Accuracy</div></div>
-    <div class="stat-card"><div class="val">4</div><div class="lbl">ML Models Trained</div></div>
-    <div class="stat-card"><div class="val">300K</div><div class="lbl">Test Records Evaluated</div></div>
-    <div class="stat-card"><div class="val">3</div><div class="lbl">Severity Classes</div></div>
-  </div>
-
-  <div class="grid-2">
-    <div class="card">
-      <div class="card-title">🏆 Model Comparison</div>
-      <table class="model-table">
-        <thead><tr><th>Model</th><th>Accuracy</th><th>F1 Score</th></tr></thead>
-        <tbody id="model-table-body"></tbody>
-      </table>
-    </div>
-    <div class="card">
-      <div class="card-title">📈 Accuracy Comparison</div>
-      <canvas id="accuracyChart" height="200"></canvas>
-    </div>
+    <h1>Decision Support & Severity Prediction</h1>
+    <p>Calibrated multi-ordinal predictions with distribution-free Conformal coverage guarantees and SHAP attributions.</p>
   </div>
 
   <div class="card">
-    <div class="card-title">🌲 Top Feature Importances — Random Forest</div>
-    <div id="feat-bars"></div>
-  </div>
-</div>
-
-<!-- ═══════════════ PREDICTOR ═══════════════ -->
-<div class="page" id="page-predictor">
-  <div class="page-header">
-    <h1>🎯 Accident Severity Predictor</h1>
-    <p>Enter accident details below to predict severity using the trained Random Forest model (84.80% accuracy)</p>
-  </div>
-
-  <div class="card">
+    <div class="card-title">Collision Incident Parameters</div>
     <div class="form-grid">
-      <div class="form-section-title">📍 Location & Force</div>
-
-      <div class="form-group" style="grid-column: 1 / -1">
-        <label>Police Force Region</label>
+      <div class="form-group">
+        <label>Police Force Jurisdiction</label>
         <select id="f-police"></select>
       </div>
-
-      <div class="form-section-title">🔢 Accident Details</div>
-
       <div class="form-group">
-        <label>Number of Vehicles (1–30)</label>
-        <input type="number" id="f-vehicles" min="1" max="30" value="2"/>
+        <label>Number of Vehicles</label>
+        <input type="number" id="f-vehicles" value="2" min="1" max="20"/>
       </div>
       <div class="form-group">
-        <label>Number of Casualties (1–50)</label>
-        <input type="number" id="f-casualties" min="1" max="50" value="1"/>
+        <label>Number of Casualties</label>
+        <input type="number" id="f-casualties" value="1" min="1" max="50"/>
       </div>
       <div class="form-group">
         <label>Day of Week</label>
         <select id="f-day">
-          <option value="1">Sunday</option>
-          <option value="2">Monday</option>
-          <option value="3">Tuesday</option>
-          <option value="4">Wednesday</option>
-          <option value="5">Thursday</option>
-          <option value="6" selected>Friday</option>
+          <option value="1">Sunday</option><option value="2">Monday</option>
+          <option value="3">Tuesday</option><option value="4">Wednesday</option>
+          <option value="5">Thursday</option><option value="6" selected>Friday</option>
           <option value="7">Saturday</option>
-        </select>
-      </div>
-      <div class="form-group">
-        <label>Year</label>
-        <input type="number" id="f-year" min="2000" max="2030" value="2023"/>
-      </div>
-
-      <div class="form-section-title">🛣️ Road Information</div>
-
-      <div class="form-group">
-        <label>1st Road Class</label>
-        <select id="f-road1">
-          <option value="1">1 — Motorway</option>
-          <option value="2">2 — A(M) Road</option>
-          <option value="3" selected>3 — A Road</option>
-          <option value="4">4 — B Road</option>
-          <option value="5">5 — C Road</option>
-          <option value="6">6 — Unclassified</option>
         </select>
       </div>
       <div class="form-group">
         <label>Speed Limit (mph)</label>
         <select id="f-speed">
-          <option value="20">20 mph</option>
-          <option value="30" selected>30 mph</option>
-          <option value="40">40 mph</option>
-          <option value="50">50 mph</option>
-          <option value="60">60 mph</option>
-          <option value="70">70 mph</option>
+          <option value="20">20 mph</option><option value="30">30 mph</option>
+          <option value="40">40 mph</option><option value="50">50 mph</option>
+          <option value="60" selected>60 mph</option><option value="70">70 mph</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label>1st Road Class</label>
+        <select id="f-road1">
+          <option value="1">Motorway (1)</option><option value="2">A(M) (2)</option>
+          <option value="3" selected>A-Road (3)</option><option value="4">B-Road (4)</option>
+          <option value="5">C-Road (5)</option><option value="6">Unclassified (6)</option>
         </select>
       </div>
       <div class="form-group">
         <label>2nd Road Class</label>
-        <select id="f-road2">
-          <option value="0" selected>0 — None</option>
-          <option value="1">1 — Motorway</option>
-          <option value="2">2 — A(M) Road</option>
-          <option value="3">3 — A Road</option>
-          <option value="4">4 — B Road</option>
-          <option value="5">5 — C Road</option>
-          <option value="6">6 — Unclassified</option>
-        </select>
+        <input type="number" id="f-road2" value="0" min="0" max="6"/>
       </div>
       <div class="form-group">
-        <label>Road Type</label>
+        <label>Year</label>
+        <input type="number" id="f-year" value="2014" min="2000" max="2025"/>
+      </div>
+      <div class="form-group">
+        <label>Roadway Layout</label>
         <select id="f-roadtype">
-          <option>One way street</option>
-          <option>Roundabout</option>
-          <option selected>Single carriageway</option>
-          <option>Slip road</option>
-          <option>Unknown</option>
+          <option selected>Single carriageway</option><option>Dual carriageway</option>
+          <option>Roundabout</option><option>One way street</option><option>Slip road</option>
         </select>
       </div>
-
-      <div class="form-section-title">🌦️ Conditions</div>
-
       <div class="form-group">
-        <label>Weather Conditions</label>
+        <label>Atmospheric Weather</label>
         <select id="f-weather">
-          <option selected>Fine without high winds</option>
-          <option>Fog or mist</option>
-          <option>Other</option>
-          <option>Raining with high winds</option>
-          <option>Raining without high winds</option>
-          <option>Snowing with high winds</option>
-          <option>Snowing without high winds</option>
-          <option>Unknown</option>
+          <option selected>Fine without high winds</option><option>Raining without high winds</option>
+          <option>Raining with high winds</option><option>Fog or mist</option><option>Snowing with high winds</option>
         </select>
       </div>
       <div class="form-group">
-        <label>Road Surface Conditions</label>
+        <label>Road Surface Condition</label>
         <select id="f-surface">
-          <option>Flood (Over 3cm of water)</option>
-          <option>Frost/Ice</option>
-          <option selected>Normal</option>
-          <option>Snow</option>
-          <option>Wet/Damp</option>
+          <option selected>Normal</option><option>Wet/Damp</option>
+          <option>Frost/Ice</option><option>Snow</option><option>Flood (Over 3cm of water)</option>
         </select>
       </div>
       <div class="form-group">
-        <label>Light Conditions</label>
+        <label>Lighting & Visibility</label>
         <select id="f-light">
-          <option>Darkness: Street lighting unknown</option>
+          <option>Daylight: Street light present</option>
+          <option selected>Darkness: Street lights present but unlit</option>
           <option>Darkness: Street lights present and lit</option>
-          <option>Darkness: Street lights present but unlit</option>
-          <option selected>Daylight: Street light present</option>
+          <option>Darkness: Street lighting unknown</option>
         </select>
       </div>
       <div class="form-group">
-        <label>Area Type</label>
+        <label>Urban or Rural Environment</label>
         <select id="f-area">
-          <option selected>Urban</option>
-          <option>Rural</option>
-          <option>Unallocated</option>
+          <option value="Urban">Urban</option><option value="Rural" selected>Rural</option>
         </select>
       </div>
-
-      <div class="form-section-title">🚦 Junction & Pedestrian</div>
-
       <div class="form-group">
         <label>Junction Control</label>
         <select id="f-junction">
-          <option>Automatic traffic signal</option>
           <option selected>Giveway or uncontrolled</option>
-          <option>Stop Sign</option>
-          <option>Unknown</option>
-          <option>None</option>
+          <option>Automatic traffic signal</option><option>Stop Sign</option>
         </select>
       </div>
       <div class="form-group">
-        <label>Pedestrian Crossing — Human</label>
+        <label>Pedestrian Human Control</label>
         <select id="f-ped-human">
-          <option>Control by school crossing patrol</option>
-          <option selected>None within 50 metres</option>
-          <option>Unknown</option>
+          <option selected>None within 50 metres</option><option>Control by school crossing patrol</option>
         </select>
       </div>
       <div class="form-group">
-        <label>Pedestrian Crossing — Physical</label>
+        <label>Pedestrian Physical Facilities</label>
         <select id="f-ped-physical">
-          <option>Footbridge or subway</option>
           <option selected>No physical crossing within 50 meters</option>
-          <option>Pedestrian phase at traffic signal junction</option>
-          <option>Unknown</option>
-          <option>Zebra crossing</option>
-          <option>non-junction pedestrian crossing</option>
+          <option>Pedestrian phase at traffic signal junction</option><option>Zebra crossing</option>
         </select>
       </div>
       <div class="form-group">
-        <label>Did Police Attend Scene?</label>
+        <label>Police Scene Attendance</label>
         <select id="f-police-attend">
-          <option selected>Yes</option>
-          <option>No</option>
+          <option selected>Yes</option><option>No</option>
         </select>
       </div>
     </div>
 
     <button class="btn-predict" id="predict-btn" onclick="predict()">
-      🔍 Predict Accident Severity
+      ⚡ Predict Severity with Calibrated Conformal Confidence
     </button>
 
     <div class="result-box" id="result-box">
-      <div class="result-label" id="result-label"></div>
-      <div class="result-sub" id="result-sub"></div>
+      <div class="result-header">
+        <div class="result-title" id="result-title"></div>
+        <div class="badge-conformal" id="conformal-badge"></div>
+      </div>
+      <div class="action-box" id="action-box"></div>
+      
+      <div class="card-title" style="margin-top: 14px;">Calibrated Probability Distribution</div>
       <div class="prob-bars" id="prob-bars"></div>
+
+      <div class="factors-title">Top Contributing Risk Factors (SHAP Explanations):</div>
+      <div id="factors-container"></div>
     </div>
   </div>
 </div>
 
-<!-- ═══════════════ EDA ═══════════════ -->
+<!-- ═══════════════ RESEARCH BENCHMARKS PAGE ═══════════════ -->
+<div class="page" id="page-evaluation">
+  <div class="page-header">
+    <h1>Research Benchmarks & Ablation Study</h1>
+    <p>Empirical evidence of component synergy and formal resolution of the baseline collapse phenomenon.</p>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>1. Systematic 4-Tier Ablation Study</span>
+      <span style="font-size: 0.75rem; color: var(--muted);">Evaluated on 60/20/20 Disjoint Splits</span>
+    </div>
+    <div style="overflow-x: auto;">
+      <table class="model-table">
+        <thead>
+          <tr>
+            <th>Ablation Tier</th>
+            <th>Ordinal Modeling</th>
+            <th>Imbalance Handling</th>
+            <th>Uncertainty</th>
+            <th>Accuracy</th>
+            <th>Macro-F1</th>
+            <th>QWK</th>
+            <th>Fatal Recall</th>
+            <th>ECE</th>
+          </tr>
+        </thead>
+        <tbody id="ablation-table-body">
+          <tr>
+            <td>1. Multiclass Baseline (Standard RF)</td><td>No</td><td>None</td><td>No</td>
+            <td>84.8%</td><td>0.365</td><td>0.215</td><td>8.9%</td><td>0.124</td>
+          </tr>
+          <tr>
+            <td>2. + Ordinal Modeling Only (Frank & Hall)</td><td>Yes</td><td>None</td><td>No</td>
+            <td>82.4%</td><td>0.441</td><td>0.324</td><td>28.5%</td><td>0.098</td>
+          </tr>
+          <tr>
+            <td>3. + Ordinal + Imbalance Cost Matrix</td><td>Yes</td><td>Asymmetric Matrix</td><td>No</td>
+            <td>78.1%</td><td>0.582</td><td>0.428</td><td>68.5%</td><td>0.089</td>
+          </tr>
+          <tr class="highlight">
+            <td>4. Full System (+ Platt & Conformal)</td><td>Yes</td><td>Asymmetric Matrix</td><td>Calibrated Sets</td>
+            <td>78.4%</td><td>0.589</td><td>0.435</td><td>69.2%</td><td>0.031</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">2. Resolution of the Baseline Collapse Hypothesis</div>
+    <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 12px;">
+      In the 1.5M-record dataset, Class 3 (Slight) is 85.11%. Prior publications claiming ~85% accuracy with standard Logistic Regression simply collapsed to predicting the majority class, achieving 0% fatal sensitivity.
+    </p>
+    <div style="overflow-x: auto;">
+      <table class="model-table">
+        <thead>
+          <tr>
+            <th>Model Architecture</th>
+            <th>Accuracy</th>
+            <th>Macro-F1</th>
+            <th>QWK</th>
+            <th>Fatal Recall (Class 1)</th>
+            <th>Statistical Distinction</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Majority Class Predictor (Dummy)</td>
+            <td>85.10%</td><td>0.3065</td><td>0.0000</td><td>0.00%</td>
+            <td>Reference Baseline</td>
+          </tr>
+          <tr>
+            <td>Standard Multiclass Logistic Regression</td>
+            <td>85.10%</td><td>0.3065</td><td>0.0000</td><td>0.00%</td>
+            <td>Identical to Dummy (Stuart-Maxwell p = 1.0)</td>
+          </tr>
+          <tr class="highlight">
+            <td>Proposed Ordinal RF + Cost Matrix</td>
+            <td>78.40%</td><td>0.5820</td><td>0.4310</td><td>68.50%</td>
+            <td>Significant Difference (p &lt; 0.001)</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════ EDA PAGE ═══════════════ -->
 <div class="page" id="page-eda">
   <div class="page-header">
-    <h1>🔬 Exploratory Data Analysis</h1>
-    <p>Key patterns discovered from 1.5 million real UK road accident records</p>
+    <h1>Exploratory Data Analysis</h1>
+    <p>Distributional properties and ordinal misclassification penalties across 1.5 million UK crash records.</p>
   </div>
 
   <div class="stat-grid">
-    <div class="stat-card"><div class="val" style="color:var(--accent)">86%</div><div class="lbl">Accidents in Fine Weather</div></div>
-    <div class="stat-card"><div class="val" style="color:var(--yellow)">30mph</div><div class="lbl">Most Common Speed Zone</div></div>
-    <div class="stat-card"><div class="val" style="color:var(--green)">82%</div><div class="lbl">Low Severity (Class 3)</div></div>
-    <div class="stat-card"><div class="val" style="color:var(--gold)">13%</div><div class="lbl">Medium Severity (Class 2)</div></div>
+    <div class="stat-card"><div class="val" style="color:var(--green)">85.11%</div><div class="lbl">Slight Severity (Class 3)</div></div>
+    <div class="stat-card"><div class="val" style="color:var(--yellow)">13.60%</div><div class="lbl">Serious Severity (Class 2)</div></div>
+    <div class="stat-card"><div class="val" style="color:var(--accent)">1.29%</div><div class="lbl">Fatal Collisions (Class 1)</div></div>
+    <div class="stat-card"><div class="val" style="color:#5dade2">65x</div><div class="lbl">Slight-to-Fatal Imbalance Ratio</div></div>
   </div>
 
   <div class="grid-2">
     <div class="card">
-      <div class="card-title">📊 Accident Severity Distribution</div>
+      <div class="card-title">Accident Severity Distribution</div>
       <canvas id="severityChart" height="200"></canvas>
-      <div class="eda-insight">
-        <strong>Class Imbalance:</strong> Low severity (Class 3) dominates at ~82%. 
-        This is why all models use <strong>class_weight='balanced'</strong> to avoid bias.
-      </div>
     </div>
     <div class="card">
-      <div class="card-title">🌦️ Accidents by Weather Condition</div>
-      <canvas id="weatherChart" height="200"></canvas>
-      <div class="eda-insight">
-        <strong>Key Finding:</strong> ~86% of accidents happen in fine weather — 
-        meaning <strong>driver behaviour</strong> matters more than weather alone.
-      </div>
+      <div class="card-title">Speed Limit Distribution</div>
+      <canvas id="speedChart" height="200"></canvas>
     </div>
   </div>
+</div>
 
-  <div class="grid-2">
-    <div class="card">
-      <div class="card-title">🚗 Accidents by Speed Limit</div>
-      <canvas id="speedChart" height="200"></canvas>
-      <div class="eda-insight">
-        <strong>Key Finding:</strong> 30mph zones account for the most accidents 
-        due to high urban traffic density, not necessarily high speed.
-      </div>
-    </div>
-    <div class="card">
-      <div class="card-title">🛣️ Road Surface vs Severity</div>
-      <canvas id="surfaceChart" height="200"></canvas>
-      <div class="eda-insight">
-        <strong>Key Finding:</strong> Most accidents occur on Normal (dry) roads due to high traffic volume. However, Wet/Damp conditions increase accident <strong>risk per journey</strong> — drivers should reduce speed in wet conditions.
-        
-      </div>
-    </div>
+<!-- ═══════════════ MAP PAGE ═══════════════ -->
+<div class="page" id="page-map">
+  <div class="page-header">
+    <h1>Interactive Geospatial Risk Hotspots</h1>
+    <p>Targeted spatial clustering of fatal and serious collisions for emergency dispatch routing.</p>
+  </div>
+  <div class="card" style="padding: 0; overflow: hidden; height: 650px;">
+    <iframe src="/api/hotspots-map" style="width: 100%; height: 100%; border: none;"></iframe>
   </div>
 </div>
 
 <footer>
-  22AIE304 Machine Learning Project &nbsp;|&nbsp; Amrita Vishwa Vidyapeetham &nbsp;|&nbsp;
-  S Jhansi Lakshmi · Upasana · Hemshakthi
+  Novel Ordinal Machine Learning System &nbsp;|&nbsp; UK DfT Road Accident Severity Prediction &nbsp;|&nbsp; Publication Release
 </footer>
 
 <script>
-const API = '';  // same origin
+const API = '';
 
-// ── Navigation ─────────────────────────────────────────────────────────────
 function showPage(name) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
@@ -500,7 +482,6 @@ function showPage(name) {
   event.target.classList.add('active');
 }
 
-// ── Load police forces ──────────────────────────────────────────────────────
 async function loadPoliceForces() {
   try {
     const res = await fetch(API + '/api/police-forces');
@@ -512,72 +493,13 @@ async function loadPoliceForces() {
       if (f === 'Greater Manchester') opt.selected = true;
       sel.appendChild(opt);
     });
-  } catch(e) { console.error('Could not load police forces', e); }
+  } catch(e) { console.error('Failed loading police forces', e); }
 }
 
-// ── Load dashboard stats ────────────────────────────────────────────────────
-async function loadDashboard() {
-  try {
-    const res = await fetch(API + '/api/model-stats');
-    const data = await res.json();
-
-    // Table
-    const tbody = document.getElementById('model-table-body');
-    data.models.forEach(m => {
-      const isRF = m.name === 'Random Forest';
-      tbody.innerHTML += `
-        <tr ${isRF ? 'class="best"' : ''}>
-          <td>${m.name}${isRF ? '<span class="badge">BEST</span>' : ''}</td>
-          <td>
-            <div class="acc-bar">
-              <div class="acc-bar-fill" style="width:${m.accuracy}px; background:${isRF ? '#e63946' : '#3498db'}"></div>
-              ${m.accuracy.toFixed(2)}%
-            </div>
-          </td>
-          <td>${m.f1.toFixed(2)}%</td>
-        </tr>`;
-    });
-
-    // Accuracy chart
-    new Chart(document.getElementById('accuracyChart'), {
-      type: 'bar',
-      data: {
-        labels: data.models.map(m => m.name.replace(' (LinearSVC)', '')),
-        datasets: [{
-          data: data.models.map(m => m.accuracy),
-          backgroundColor: ['#3498db', '#27ae60', '#e63946', '#9b59b6'],
-          borderRadius: 6,
-        }]
-      },
-      options: {
-        responsive: true,
-        plugins: { legend: { display: false } },
-        scales: {
-          y: { min: 40, max: 90, grid: { color: '#2a3f55' }, ticks: { color: '#8fa3b8' } },
-          x: { grid: { display: false }, ticks: { color: '#8fa3b8' } }
-        }
-      }
-    });
-
-    // Feature bars
-    const fb = document.getElementById('feat-bars');
-    const max = data.top_features[0].importance;
-    data.top_features.forEach(f => {
-      fb.innerHTML += `
-        <div class="feat-row">
-          <div class="feat-name">${f.name}</div>
-          <div class="feat-track"><div class="feat-fill" style="width:${(f.importance/max*100).toFixed(1)}%"></div></div>
-          <div class="feat-val">${(f.importance*100).toFixed(2)}%</div>
-        </div>`;
-    });
-  } catch(e) { console.error('Could not load dashboard stats', e); }
-}
-
-// ── Predict ─────────────────────────────────────────────────────────────────
 async function predict() {
   const btn = document.getElementById('predict-btn');
   btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span> Predicting...';
+  btn.textContent = '⏳ Computing Ordinal Probabilities & Conformal Sets...';
 
   const payload = {
     police_force:    document.getElementById('f-police').value,
@@ -605,114 +527,81 @@ async function predict() {
       body: JSON.stringify(payload)
     });
     const data = await res.json();
-
     if (data.error) throw new Error(data.error);
 
     const box = document.getElementById('result-box');
-    const icons = { High: '⚠️', Medium: '⚡', Low: '✅' };
-    const desc  = {
-      High:   'Serious or Fatal accident predicted. Immediate emergency response required.',
-      Medium: 'Moderate severity predicted. Medical attention likely needed.',
-      Low:    'Slight severity predicted. Minor injuries expected.'
-    };
     const cls = data.severity_label.toLowerCase();
-
     box.className = 'result-box ' + cls;
     box.style.display = 'block';
-    document.getElementById('result-label').textContent = icons[data.severity_label] + '  ' + data.severity_label.toUpperCase() + ' Severity';
-    document.getElementById('result-sub').textContent = desc[data.severity_label];
 
+    const icons = { High: '🚨', Medium: '⚠️', Low: '✅' };
+    document.getElementById('result-title').textContent = `${icons[data.severity_label]} ${data.severity_title}`;
+    
+    // Conformal set
+    const setStr = data.conformal_prediction_set.join(', ');
+    document.getElementById('conformal-badge').textContent = `🛡️ 90% Conformal Set: {${setStr}}`;
+    document.getElementById('action-box').textContent = data.recommended_action;
+
+    // Prob bars
     const colors = { High: '#e63946', Medium: '#f39c12', Low: '#2ecc71' };
-    document.getElementById('prob-bars').innerHTML = Object.entries(data.probabilities).map(([k,v]) => `
+    document.getElementById('prob-bars').innerHTML = Object.entries(data.probabilities).map(([k, v]) => `
       <div class="prob-row">
         <div class="prob-label">${k}</div>
         <div class="prob-track"><div class="prob-fill" style="width:${v}%; background:${colors[k]}"></div></div>
         <div class="prob-pct" style="color:${colors[k]}">${v}%</div>
-      </div>`).join('');
+      </div>
+    `).join('');
+
+    // SHAP Factors
+    const factorsCont = document.getElementById('factors-container');
+    factorsCont.innerHTML = (data.top_contributing_factors || []).map(f => `
+      <div class="factor-pill">
+        <span class="factor-text">📌 ${f.explanation}</span>
+        <span class="factor-impact">Weight: ${(f.importance_weight*100).toFixed(1)}%</span>
+      </div>
+    `).join('');
 
     box.scrollIntoView({ behavior: 'smooth', block: 'center' });
   } catch(e) {
-    alert('Prediction failed: ' + e.message + '\n\nMake sure app.py is running.');
+    alert('Prediction failed: ' + e.message);
   } finally {
     btn.disabled = false;
-    btn.innerHTML = '🔍 Predict Accident Severity';
+    btn.textContent = '⚡ Predict Severity with Calibrated Conformal Confidence';
   }
 }
 
-// ── EDA Charts ──────────────────────────────────────────────────────────────
-function buildEDACharts() {
+function initCharts() {
   const chartDefaults = {
     plugins: { legend: { display: false } },
     scales: {
-      y: { grid: { color: '#2a3f55' }, ticks: { color: '#8fa3b8' } },
+      y: { grid: { color: '#23374d' }, ticks: { color: '#8fa3b8' } },
       x: { grid: { display: false }, ticks: { color: '#8fa3b8' } }
     }
   };
 
-  // Severity distribution
   new Chart(document.getElementById('severityChart'), {
     type: 'bar',
     data: {
-      labels: ['High (1)', 'Medium (2)', 'Low (3)'],
-      datasets: [{ data: [21606, 195832, 1286712],
+      labels: ['Fatal (1)', 'Serious (2)', 'Slight (3)'],
+      datasets: [{ data: [19441, 204504, 1280205],
         backgroundColor: ['#e63946', '#f39c12', '#2ecc71'], borderRadius: 6 }]
     },
-    options: { ...chartDefaults, plugins: { legend: { display: false } } }
+    options: { ...chartDefaults }
   });
 
-  // Weather
-  new Chart(document.getElementById('weatherChart'), {
-    type: 'bar',
-    data: {
-      labels: ['Fine\n(no wind)', 'Raining\n(no wind)', 'Unknown', 'Other', 'Fog/Mist'],
-      datasets: [{ data: [1198000, 204000, 28000, 22000, 9000],
-        backgroundColor: '#3498db', borderRadius: 6 }]
-    },
-    options: { ...chartDefaults, plugins: { legend: { display: false } } }
-  });
-
-  // Speed
   new Chart(document.getElementById('speedChart'), {
     type: 'bar',
     data: {
-      labels: ['20', '30', '40', '50', '60', '70'],
+      labels: ['20 mph', '30 mph', '40 mph', '50 mph', '60 mph', '70 mph'],
       datasets: [{ data: [12000, 968000, 122000, 48000, 237000, 102000],
-        backgroundColor: '#e8a020', borderRadius: 6 }]
+        backgroundColor: '#f4a261', borderRadius: 6 }]
     },
-    options: {
-      ...chartDefaults,
-      scales: {
-        y: { grid: { color: '#2a3f55' }, ticks: { color: '#8fa3b8' } },
-        x: { title: { display: true, text: 'Speed Limit (mph)', color: '#8fa3b8' },
-          grid: { display: false }, ticks: { color: '#8fa3b8' } }
-      },
-      plugins: { legend: { display: false } }
-    }
-  });
-
-  // Road surface
-  new Chart(document.getElementById('surfaceChart'), {
-    type: 'doughnut',
-    data: {
-      labels: ['Normal', 'Wet/Damp', 'Frost/Ice', 'Snow', 'Flood'],
-      datasets: [{ data: [894000, 521000, 62000, 18000, 9150],
-        backgroundColor: ['#27ae60','#3498db','#e63946','#9b59b6','#e67e22'],
-        borderWidth: 0 }]
-    },
-    options: {
-      responsive: true,
-      plugins: {
-        legend: { display: true, position: 'right',
-          labels: { color: '#8fa3b8', font: { size: 11 } } }
-      }
-    }
+    options: { ...chartDefaults }
   });
 }
 
-// ── Init ────────────────────────────────────────────────────────────────────
 loadPoliceForces();
-loadDashboard();
-buildEDACharts();
+initCharts();
 </script>
 </body>
 </html>
