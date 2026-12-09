@@ -1,0 +1,8 @@
+{
+  "target_coverage": 0.9,
+  "empirical_coverage": 0.898875,
+  "fatal_empirical_coverage": 0.0,
+  "serious_empirical_coverage": 0.3514259429622815,
+  "slight_empirical_coverage": 1.0,
+  "avg_prediction_set_size": 1.228625
+}

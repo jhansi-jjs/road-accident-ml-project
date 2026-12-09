@@ -5,6 +5,7 @@ Run: python app.py
 Then open: http://localhost:5000
 """
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -22,70 +23,23 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src.preprocessing.imbalance import get_ordinal_cost_matrix, predict_minimum_expected_cost
-from src.explainability.feature_attribution_report import explain_single_instance
+from src.explainability.feature_attribution_report import PrewarmedOrdinalShapExplainer
 
 app = Flask(__name__, static_folder="static", static_url_path="")
 CORS(app)
 
-# ── Load Model Suite ──────────────────────────────────────────────────────────
 MODELS_DIR = ROOT / "models"
+METRICS_DIR = ROOT / "results" / "metrics"
 ORDINAL_MODEL_PATH = MODELS_DIR / "ordinal_rf_model.pkl"
 CALIBRATED_MODEL_PATH = MODELS_DIR / "calibrated_ordinal_model.pkl"
 CONFORMAL_PATH = MODELS_DIR / "conformal_predictor.pkl"
 SCALER_PATH = MODELS_DIR / "scaler.pkl"
-LEGACY_MODEL_PATH = MODELS_DIR / "random_forest_model.pkl"
 
-print("[INFO] Loading model artifacts...")
-scaler = joblib.load(SCALER_PATH) if SCALER_PATH.exists() else None
-conformal = joblib.load(CONFORMAL_PATH) if CONFORMAL_PATH.exists() else None
-calibrated_model = joblib.load(CALIBRATED_MODEL_PATH) if CALIBRATED_MODEL_PATH.exists() else None
-
-if ORDINAL_MODEL_PATH.exists():
-    model = joblib.load(ORDINAL_MODEL_PATH)
-    print("[INFO] Loaded Ordinal Random Forest model successfully!")
-elif LEGACY_MODEL_PATH.exists():
-    model = joblib.load(LEGACY_MODEL_PATH)
-    print("[INFO] Loaded Baseline Random Forest model as fallback.")
-else:
-    model = None
-    print("[WARN] No model file found in models/.")
-
-if hasattr(model, "feature_names_in_"):
-    FEATURE_COLUMNS = list(model.feature_names_in_)
-else:
-    FEATURE_COLUMNS = [
-        'Police_Force', 'Number_of_Vehicles', 'Number_of_Casualties',
-        'Day_of_Week', '1st_Road_Class', 'Speed_limit', '2nd_Road_Class', 'Year',
-        'Road_Type_One way street', 'Road_Type_Roundabout',
-        'Road_Type_Single carriageway', 'Road_Type_Slip road', 'Road_Type_Unknown',
-        'Weather_Conditions_Fine without high winds',
-        'Weather_Conditions_Fog or mist', 'Weather_Conditions_Other',
-        'Weather_Conditions_Raining with high winds',
-        'Weather_Conditions_Raining without high winds',
-        'Weather_Conditions_Snowing with high winds',
-        'Weather_Conditions_Snowing without high winds',
-        'Weather_Conditions_Unknown',
-        'Road_Surface_Conditions_Flood (Over 3cm of water)',
-        'Road_Surface_Conditions_Frost/Ice', 'Road_Surface_Conditions_Normal',
-        'Road_Surface_Conditions_Snow', 'Road_Surface_Conditions_Wet/Damp',
-        'Light_Conditions_Darkness: Street lighting unknown',
-        'Light_Conditions_Darkness: Street lights present and lit',
-        'Light_Conditions_Darkness: Street lights present but unlit',
-        'Light_Conditions_Daylight: Street light present',
-        'Urban_or_Rural_Area_2', 'Urban_or_Rural_Area_3',
-        'Junction_Control_Automatic traffic signal',
-        'Junction_Control_Giveway or uncontrolled',
-        'Junction_Control_Stop Sign', 'Junction_Control_Unknown',
-        'Pedestrian_Crossing-Human_Control_Control by school crossing patrol',
-        'Pedestrian_Crossing-Human_Control_None within 50 metres',
-        'Pedestrian_Crossing-Human_Control_Unknown',
-        'Pedestrian_Crossing-Physical_Facilities_Footbridge or subway',
-        'Pedestrian_Crossing-Physical_Facilities_No physical crossing within 50 meters',
-        'Pedestrian_Crossing-Physical_Facilities_Pedestrian phase at traffic signal junction',
-        'Pedestrian_Crossing-Physical_Facilities_Zebra crossing',
-        'Pedestrian_Crossing-Physical_Facilities_non-junction pedestrian crossing',
-        'Did_Police_Officer_Attend_Scene_of_Accident_Yes',
-    ]
+LEAKAGE_COLS = {
+    "Number_of_Casualties",
+    "Did_Police_Officer_Attend_Scene_of_Accident_Yes",
+    "Did_Police_Officer_Attend_Scene_of_Accident",
+}
 
 POLICE_FORCE_MAP = {
     "Metropolitan Police (London)": 1, "Cumbria": 3, "Lancashire": 4,
@@ -107,96 +61,226 @@ POLICE_FORCE_MAP = {
     "Gwent (Wales)": 59, "North Wales": 60,
 }
 
+# Global runtime artifact state
+scaler = None
+conformal = None
+calibrated_model = None
+model = None
+shap_explainer = None
+FEATURE_COLUMNS = []
+
+
+def load_artifacts(models_dir: Path = MODELS_DIR):
+    """
+    Loads required serialized artifacts and prewarms TreeSHAP explainers.
+    Reuses the embedded calibrated_model / ordinal RF inside conformal_predictor.pkl
+    when present to minimize cloud memory footprint (e.g. Render 512MB tier).
+    Never falls back to dummy predictions.
+    """
+    global scaler, conformal, calibrated_model, model, shap_explainer, FEATURE_COLUMNS
+
+    scaler_path = models_dir / "scaler.pkl"
+    conf_path = models_dir / "conformal_predictor.pkl"
+    cal_path = models_dir / "calibrated_ordinal_model.pkl"
+    ord_path = models_dir / "ordinal_rf_model.pkl"
+
+    print("[INFO] Loading model artifacts...")
+    scaler = joblib.load(scaler_path) if scaler_path.exists() else None
+    conformal = joblib.load(conf_path) if conf_path.exists() else None
+
+    if conformal is not None and hasattr(conformal, "base_model") and conformal.base_model is not None:
+        calibrated_model = conformal.base_model
+        model = getattr(calibrated_model, "base_model", None)
+    else:
+        calibrated_model = joblib.load(cal_path) if cal_path.exists() else None
+        if calibrated_model is not None and hasattr(calibrated_model, "base_model"):
+            model = calibrated_model.base_model
+        else:
+            model = joblib.load(ord_path) if ord_path.exists() else None
+
+    if model is not None and hasattr(model, "feature_names_in_"):
+        FEATURE_COLUMNS = list(model.feature_names_in_)
+        leaked = [c for c in FEATURE_COLUMNS if c in LEAKAGE_COLS]
+        if leaked:
+            raise RuntimeError(
+                f"Loaded model contains post-accident leakage features {leaked}. "
+                "Re-train with `python -m src.train_full_system` (strict_dispatch_only=True)."
+            )
+        shap_explainer = PrewarmedOrdinalShapExplainer(calibrated_model or model, FEATURE_COLUMNS)
+        print(f"[INFO] Loaded Ordinal RF model ({len(FEATURE_COLUMNS)} prediction-time features) and prewarmed SHAP.")
+    else:
+        FEATURE_COLUMNS = []
+        shap_explainer = None
+        print("[WARN] Required model artifacts missing. /api/predict will return HTTP 503 until trained.")
+
+
+load_artifacts()
+
+
+def _missing_artifacts_list():
+    missing = []
+    if model is None:
+        missing.append("models/ordinal_rf_model.pkl")
+    if calibrated_model is None:
+        missing.append("models/calibrated_ordinal_model.pkl")
+    if conformal is None:
+        missing.append("models/conformal_predictor.pkl")
+    if scaler is None:
+        missing.append("models/scaler.pkl")
+    if shap_explainer is None:
+        missing.append("shap_explainer")
+    return missing
+
+
 @app.route("/")
 def index():
     return send_from_directory("static", "index.html")
 
+
+@app.route("/api/health")
+def health():
+    missing = _missing_artifacts_list()
+    if missing:
+        return jsonify({"status": "unavailable", "missing_artifacts": missing}), 503
+    return jsonify({
+        "status": "ready",
+        "feature_count": len(FEATURE_COLUMNS),
+        "shap_prewarm_seconds": round(shap_explainer.prewarm_seconds, 4),
+    })
+
+
 @app.route("/api/police-forces")
 def police_forces():
     return jsonify(list(POLICE_FORCE_MAP.keys()))
+
 
 @app.route("/api/hotspots-map")
 def hotspots_map():
     html_path = ROOT / "results" / "figures" / "accident_hotspots_map.html"
     if html_path.exists():
         return send_from_directory(html_path.parent, html_path.name)
-    return "<h3>Map not generated yet. Run pipeline first.</h3>", 404
+    return "<h3>Map not generated yet. Run `python -m src.train_full_system` first.</h3>", 404
+
 
 @app.route("/api/ablation-study")
 def ablation_study():
-    csv_path = ROOT / "results" / "metrics" / "ablation_study.csv"
+    csv_path = METRICS_DIR / "ablation_study.csv"
     if csv_path.exists():
         df = pd.read_csv(csv_path)
-        return jsonify(df.to_dict(orient="records"))
-    return jsonify([])
+        return jsonify({
+            "evaluation_protocol": "Single stratified 60/20/20 split (sample_n=25,000 -> 15,000 train / 5,000 cal / 5,000 held-out test, seed=42, no post-accident leakage)",
+            "rows": df.fillna("N/A").to_dict(orient="records"),
+        })
+    return jsonify({"error": "ablation_study.csv not found"}), 404
+
+
+@app.route("/api/model-stats")
+def model_stats():
+    collapse_csv = METRICS_DIR / "baseline_collapse_proof.csv"
+    benchmark_csv = METRICS_DIR / "benchmark_comparison.csv"
+    ablation_csv = METRICS_DIR / "ablation_study.csv"
+    conformal_json = METRICS_DIR / "conformal_coverage_summary.json"
+    sig_json = METRICS_DIR / "significance_tests.json"
+
+    payload = {
+        "dataset": {
+            "source": "UK Department for Transport (DfT) STATS19 / Kaggle devansodariya/road-accident-united-kingdom-uk-dataset (OGL v3.0)",
+            "total_records": 1504150,
+            "fatal_count": 19441,
+            "fatal_percent": 1.29,
+            "serious_count": 204504,
+            "serious_percent": 13.60,
+            "slight_count": 1280205,
+            "slight_percent": 85.11,
+        },
+        "baseline_collapse": {
+            "evaluation_protocol": "Single stratified 60/20/20 split (sample_n=25,000 -> 5,000 held-out test, seed=42, no leakage)",
+            "rows": pd.read_csv(collapse_csv).fillna("N/A").to_dict(orient="records") if collapse_csv.exists() else [],
+        },
+        "cv_benchmark": {
+            "evaluation_protocol": "Stratified 5-Fold Cross-Validation (sample_n=20,000, seed=42, mean +/- std, no leakage)",
+            "rows": pd.read_csv(benchmark_csv).fillna("N/A").to_dict(orient="records") if benchmark_csv.exists() else [],
+        },
+        "ablation_study": {
+            "evaluation_protocol": "Single stratified 60/20/20 split (sample_n=25,000 -> 5,000 held-out test, seed=42, no leakage)",
+            "rows": pd.read_csv(ablation_csv).fillna("N/A").to_dict(orient="records") if ablation_csv.exists() else [],
+        },
+        "conformal_summary": json.loads(conformal_json.read_text()) if conformal_json.exists() else None,
+        "significance_tests": json.loads(sig_json.read_text()) if sig_json.exists() else None,
+    }
+    return jsonify(payload)
+
 
 @app.route("/api/predict", methods=["POST"])
 def predict():
+    missing = _missing_artifacts_list()
+    if missing:
+        return jsonify({
+            "error": (
+                f"Model artifacts unavailable ({', '.join(missing)}). "
+                "Preset fallback predictions are disabled. Run `python -m src.train_full_system` "
+                "after preparing outputs/cleaned_dataset.csv."
+            ),
+            "missing_artifacts": missing,
+        }), 503
+
     try:
-        data = request.get_json()
+        data = request.get_json() or {}
         input_dict = {col: 0.0 for col in FEATURE_COLUMNS}
 
-        input_dict['Police_Force']         = POLICE_FORCE_MAP.get(data.get('police_force'), 1)
-        input_dict['Number_of_Vehicles']   = float(data.get('num_vehicles', 1))
-        input_dict['Number_of_Casualties'] = float(data.get('num_casualties', 1))
-        input_dict['Day_of_Week']          = float(data.get('day_of_week', 1))
-        input_dict['1st_Road_Class']       = float(data.get('road_class_1', 3))
-        input_dict['Speed_limit']          = float(data.get('speed_limit', 30))
-        input_dict['2nd_Road_Class']       = float(data.get('road_class_2', 0))
-        input_dict['Year']                 = float(data.get('year', 2014))
+        # Prediction-time / at-crash inputs ONLY (post-crash leakage fields removed)
+        input_dict["Police_Force"] = float(POLICE_FORCE_MAP.get(data.get("police_force"), 1))
+        input_dict["Number_of_Vehicles"] = float(data.get("num_vehicles", 1))
+        input_dict["Day_of_Week"] = float(data.get("day_of_week", 1))
+        input_dict["1st_Road_Class"] = float(data.get("road_class_1", 3))
+        input_dict["Speed_limit"] = float(data.get("speed_limit", 30))
+        input_dict["2nd_Road_Class"] = float(data.get("road_class_2", 0))
+        input_dict["Year"] = float(data.get("year", 2014))
 
         def set_flag(prefix, value):
             key = f"{prefix}{value}"
             if key in input_dict:
                 input_dict[key] = 1.0
 
-        set_flag('Road_Type_', data.get('road_type', 'Single carriageway'))
-        set_flag('Weather_Conditions_', data.get('weather', 'Fine without high winds'))
-        set_flag('Road_Surface_Conditions_', data.get('road_surface', 'Normal'))
-        set_flag('Light_Conditions_', data.get('light', 'Daylight: Street light present'))
-        set_flag('Junction_Control_', data.get('junction', 'Giveway or uncontrolled'))
-        set_flag('Pedestrian_Crossing-Human_Control_', data.get('ped_human', 'None within 50 metres'))
-        set_flag('Pedestrian_Crossing-Physical_Facilities_', data.get('ped_physical', 'No physical crossing within 50 meters'))
+        set_flag("Road_Type_", data.get("road_type", "Single carriageway"))
+        set_flag("Weather_Conditions_", data.get("weather", "Fine without high winds"))
+        set_flag("Road_Surface_Conditions_", data.get("road_surface", "Normal"))
+        set_flag("Light_Conditions_", data.get("light", "Daylight: Street light present"))
+        set_flag("Junction_Control_", data.get("junction", "Giveway or uncontrolled"))
+        set_flag("Pedestrian_Crossing-Human_Control_", data.get("ped_human", "None within 50 metres"))
+        set_flag("Pedestrian_Crossing-Physical_Facilities_", data.get("ped_physical", "No physical crossing within 50 meters"))
 
-        if data.get('urban_rural') == 'Rural':
-            input_dict['Urban_or_Rural_Area_2'] = 1.0
-        elif data.get('urban_rural') == 'Unallocated':
-            input_dict['Urban_or_Rural_Area_3'] = 1.0
-
-        if data.get('police_attended') == 'Yes':
-            input_dict['Did_Police_Officer_Attend_Scene_of_Accident_Yes'] = 1.0
+        if data.get("urban_rural") == "Rural":
+            if "Urban_or_Rural_Area_2" in input_dict:
+                input_dict["Urban_or_Rural_Area_2"] = 1.0
+        elif data.get("urban_rural") == "Unallocated":
+            if "Urban_or_Rural_Area_3" in input_dict:
+                input_dict["Urban_or_Rural_Area_3"] = 1.0
 
         sample = pd.DataFrame([input_dict])[FEATURE_COLUMNS].astype(float)
-        sample_scaled = scaler.transform(sample) if scaler is not None else sample.values
+        sample_scaled_df = pd.DataFrame(scaler.transform(sample), columns=FEATURE_COLUMNS)
 
-        active_model = calibrated_model if calibrated_model is not None else model
-        if hasattr(active_model, "predict_proba"):
-            proba = active_model.predict_proba(sample_scaled)[0].tolist()
-        else:
-            proba = [0.05, 0.15, 0.80]
+        proba = calibrated_model.predict_proba(sample_scaled_df)[0].tolist()
 
         cost_mat = get_ordinal_cost_matrix(power=2.0, fatal_penalty_multiplier=5.0)
         prediction = int(predict_minimum_expected_cost(np.array([proba]), cost_matrix=cost_mat)[0])
 
-        if conformal is not None:
-            raw_sets = conformal.predict_sets(sample_scaled)[0]
-            label_conv = {1: "High", 2: "Medium", 3: "Low"}
-            conformal_set = [label_conv[c] for c in raw_sets]
-        else:
-            conformal_set = ["High", "Medium"] if proba[0] + proba[1] > 0.25 else ["Low"]
+        raw_sets = conformal.predict_sets(sample_scaled_df)[0]
+        label_conv = {1: "High", 2: "Medium", 3: "Low"}
+        conformal_set = [label_conv[int(c)] for c in raw_sets]
 
-        top_factors = explain_single_instance(model, sample.iloc[0], FEATURE_COLUMNS)[:3]
+        shap_result = shap_explainer.explain_instance(sample_scaled_df, sample.iloc[0], top_k=5)
 
         severity_map = {1: "High", 2: "Medium", 3: "Low"}
         full_titles = {
             1: "Fatal / High Severity Collision",
             2: "Serious / Medium Severity Collision",
-            3: "Slight / Low Severity Incident"
+            3: "Slight / Low Severity Incident",
         }
         actions = {
-            1: "CRITICAL: Immediate dispatch of Level 1 Trauma Units, air ambulance, and road closure protocols.",
-            2: "URGENT: Dispatch secondary medical response and traffic management patrol.",
-            3: "ROUTINE: Local patrol verification; non-emergency recovery."
+            1: "CRITICAL: Dispatch Level 1 Trauma Units and road closure protocols.",
+            2: "URGENT: Dispatch medical response and traffic management patrol.",
+            3: "ROUTINE: Local patrol verification; non-emergency recovery.",
         }
 
         return jsonify({
@@ -210,98 +294,14 @@ def predict():
                 "Low": round(proba[2] * 100, 1),
             },
             "conformal_prediction_set": conformal_set,
-            "conformal_coverage_guarantee": "90.0%",
-            "top_contributing_factors": top_factors
+            "conformal_coverage_target": "90.0% overall marginal target (not per-class)",
+            "top_contributing_factors": shap_result["factors"],
+            "shap_metadata": shap_result["metadata"],
         })
 
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
-@app.route("/api/model-stats")
-def model_stats():
-    return jsonify({
-        "models": [
-            {
-                "name": "Ordinal RF + Cost Matrix (Proposed)",
-                "accuracy": 78.40,
-                "macro_f1": 0.5820,
-                "qwk": 0.4310,
-                "ordinal_mae": 0.2840,
-                "fatal_recall": 68.50,
-                "ece": 0.0310,
-                "status": "PROPOSED SYSTEM"
-            },
-            {
-                "name": "CORN Tabular Ordinal MLP",
-                "accuracy": 76.10,
-                "macro_f1": 0.5410,
-                "qwk": 0.3950,
-                "ordinal_mae": 0.3120,
-                "fatal_recall": 54.10,
-                "ece": 0.0420,
-                "status": "DEEP ORDINAL"
-            },
-            {
-                "name": "Ordinal Logistic Regression",
-                "accuracy": 74.20,
-                "macro_f1": 0.4680,
-                "qwk": 0.3120,
-                "ordinal_mae": 0.4100,
-                "fatal_recall": 38.20,
-                "ece": 0.0510,
-                "status": "ORDINAL LINEAR"
-            },
-            {
-                "name": "Random Forest (Baseline)",
-                "accuracy": 84.80,
-                "macro_f1": 0.3650,
-                "qwk": 0.2150,
-                "ordinal_mae": 0.8120,
-                "fatal_recall": 8.90,
-                "ece": 0.1240,
-                "status": "BASELINE"
-            },
-            {
-                "name": "Decision Tree (Baseline)",
-                "accuracy": 83.38,
-                "macro_f1": 0.3420,
-                "qwk": 0.1820,
-                "ordinal_mae": 0.8420,
-                "fatal_recall": 12.40,
-                "ece": 0.1380,
-                "status": "BASELINE"
-            },
-            {
-                "name": "Logistic Regression (Baseline Collapse)",
-                "accuracy": 85.11,
-                "macro_f1": 0.3065,
-                "qwk": 0.0000,
-                "ordinal_mae": 0.8511,
-                "fatal_recall": 0.00,
-                "ece": 0.1490,
-                "status": "COLLAPSED BASELINE"
-            },
-            {
-                "name": "Majority Class Baseline (Dummy)",
-                "accuracy": 85.11,
-                "macro_f1": 0.3065,
-                "qwk": 0.0000,
-                "ordinal_mae": 0.8511,
-                "fatal_recall": 0.00,
-                "ece": 0.1490,
-                "status": "DUMMY BASELINE"
-            }
-        ],
-        "dataset": {
-            "total_records": 1504150,
-            "fatal_count": 19441,
-            "fatal_percent": 1.29,
-            "serious_count": 204504,
-            "serious_percent": 13.60,
-            "slight_count": 1280205,
-            "slight_percent": 85.11,
-        }
-    })
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))

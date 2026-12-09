@@ -1,5 +1,5 @@
 Model,Accuracy (%),Macro-F1,QWK,Ordinal MAE,Fatal Recall (Class 1) (%),Serious Recall (Class 2) (%),Slight Recall (Class 3) (%),Total Misclassification Cost
 Majority Class Predictor (Dummy),85.1,0.3065,0.0,0.162,0.0,0.0,100.0,2660.0
 Stratified Random Baseline,73.42,0.3308,0.0005,0.2862,3.08,11.76,84.35,3087.0
-Standard Multiclass Logistic Regression,85.1,0.3065,0.0,0.162,0.0,0.0,100.0,2660.0
-Proposed: Ordinal RF + Ordinal Cost Matrix,33.56,0.2484,0.0777,0.7034,20.0,78.68,26.56,4260.0
+Standard Multiclass Logistic Regression,85.08,0.3065,-0.0007,0.1624,0.0,0.0,99.98,2664.0
+Proposed: Ordinal RF + Ordinal Cost Matrix,26.8,0.2038,0.0493,0.781,20.0,75.88,19.06,4779.0

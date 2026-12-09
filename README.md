@@ -1,237 +1,139 @@
-# 🚗 Ordinal, Imbalance-Aware, and Explainable Road Accident Severity Prediction with Calibrated Uncertainty
+# Road Accident Severity Prediction: Ordinal Modeling, Cost-Sensitive Imbalance Audit, Calibrated Uncertainty & TreeSHAP
 
 [![Python 3.11](https://img.shields.io/badge/Python-3.11-blue.svg)](https://www.python.org/)
 [![Scikit-Learn](https://img.shields.io/badge/Scikit--Learn-1.8.0-orange.svg)](https://scikit-learn.org/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.14.0-red.svg)](https://pytorch.org/)
 [![SHAP](https://img.shields.io/badge/SHAP-0.51.0-green.svg)](https://shap.readthedocs.io/)
-[![Conformal-Prediction](https://img.shields.io/badge/Conformal%20Prediction-MAPIE%20%7C%20Split-purple.svg)](https://mapie.readthedocs.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-> **Research Upgrade:** This repository elevates standard multiclass road accident severity models into a novel, publication-grade framework built on three synergistic contributions: **ordinal-aware modeling**, **asymmetric distance-weighted cost-sensitive imbalance learning**, and **calibrated uncertainty quantification via Split Conformal Prediction with SHAP explainability**.
+> **Research Scope:** This repository upgrades standard multiclass UK road accident severity classifiers into an ordinal, leakage-audited decision-support and empirical benchmarking pipeline combining: **Frank & Hall (2001) ordinal decomposition**, **asymmetric distance-weighted cost matrices**, **Platt probability calibration & marginal split conformal sets**, and **exact TreeSHAP local explanations**.
+>
+> **Empirical Integrity Notice:** All reported metrics in this README and `paper/draft_outline.md` come strictly from verified experimental runs on real UK Department for Transport (DfT) STATS19 records (`data/UK_Accident.csv`, `strict_dispatch_only=True`, post-accident leakage features excluded). No synthetic data feeds any reported metric.
 
 ---
 
-## 📌 Executive Summary & The Baseline Collapse Revelation
+## Executive Summary & Baseline Collapse Audit
 
-Many prior road safety machine learning studies evaluate models on the 1.5-million-record UK Department for Transport (DfT) dataset using raw classification accuracy, frequently reporting **~85% accuracy** with Logistic Regression or standard ensembles.
-
-Our empirical audit reveals a critical academic flaw — the **Baseline Collapse Hypothesis**:
+Many studies evaluating the 1,504,150-record UK DfT STATS19 dataset report **~85% accuracy** using standard multiclass classifiers. However, the class distribution is heavily skewed toward minor collisions:
 - **Class 3 (Slight / Low):** 1,280,205 incidents (**85.11%**)
 - **Class 2 (Serious / Medium):** 204,504 incidents (**13.60%**)
 - **Class 1 (Fatal / High):** 19,441 incidents (**1.29%**)
 
-```
-                               Accident Severity Class Distribution (1.5M Records)
-   ┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
-   │ Slight (Class 3): 85.11% [================================================================]      │
-   │ Serious (Class 2): 13.60% [==========]                                                           │
-   │ Fatal (Class 1):   1.29%  [=]                                                                    │
-   └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-```
-
-A trivial **Majority-Class Dummy Predictor** assigning every collision to "Slight" achieves **85.11% accuracy** while capturing **0% of fatal collisions**. When evaluated with proper ordinal metrics (QWK, Ordinal MAE) and the Stuart-Maxwell test ($p = 1.0$), standard Multiclass Logistic Regression is **statistically indistinguishable from the dummy majority predictor**.
-
-### Core Contributions:
-1. **Ordinal-Aware Severity Modeling:** Severity is inherently ordered ($\text{Fatal } (1) \succ \text{Serious } (2) \succ \text{Slight } (3)$). We implement proportional-odds cumulative logit regression, an Ordinal Random Forest via Frank & Hall (2001) binary decomposition, and a deep tabular network with Conditional Ordinal Representation (CORN) loss.
-2. **Asymmetric Ordinal Cost Matrix:** Misclassifying a Fatal collision as Slight ($|1-3|=2$) carries catastrophic operational consequences compared to misclassifying it as Serious ($|1-2|=1$). We construct a distance-weighted asymmetric cost matrix $C_{i,j} = |i - j|^p \cdot w_i$ decoded via Bayes-optimal Minimum Expected Cost (MEC) inference.
-3. **Calibrated Uncertainty & Certified Conformal Sets:** Models are calibrated using post-hoc Platt scaling on a disjoint 20% calibration split. We introduce Split Conformal Prediction providing distribution-free prediction sets (e.g., `{"High", "Medium"}`) with a **90% finite-sample coverage guarantee**, paired with local and global TreeSHAP attributions.
+A trivial **Majority-Class Dummy Predictor** predicting only Class 3 (Slight) achieves **85.10%–85.11% accuracy** with **0.00% Fatal Recall**. Under strict prediction-time feature filtering (excluding post-crash outcomes `Number_of_Casualties` and `Did_Police_Officer_Attend_Scene_of_Accident`), standard multiclass Logistic Regression achieves **85.08% accuracy** and **0.00% Fatal Recall** (`QWK = -0.0007`), statistically indistinguishable from the dummy predictor under the Stuart-Maxwell test ($\chi^2 = 1.0, p = 0.6065$).
 
 ---
 
-## 🏛️ System Architecture
+## Dataset Acquisition & Preparation Setup
 
-```
-[UK DfT Dataset (1.5M Records)]
-             │
-             ▼
-[Label-Leakage Audit (clean.py)] ──► Excludes post-event outcome-entangled features
-             │
-             ▼
-[Strict 60 / 20 / 20 Stratified Split (encode.py)]
-   ├── 60% Train Split       ──► Trains Ordinal RF & CORN Deep Tabular MLP
-   ├── 20% Calibration Split ──► Platt Scaling + Conformal Non-Conformity Quantile (q_hat)
-   └── 20% Held-out Test     ──► Evaluated ONLY on final untouched test distribution
-             │
-             ▼
-[Bayes Minimum Expected Cost Decoding] ──► y_hat = argmin_j sum_i P(Y=i|x) * C_{i, j}
-             │
-             ▼
-[Decision Support System]
-   ├── Predicted Ordinal Severity (Fatal / Serious / Slight)
-   ├── 90% Guaranteed Conformal Prediction Set (e.g., {"High", "Medium"})
-   ├── Calibrated Probability Distribution (ECE reduced by 74%)
-   └── Local SHAP Risk Explanations (Top 3 contributing factors in plain English)
-```
+`data/UK_Accident.csv` (~449 MB) and `outputs/cleaned_dataset.csv` (~368 MB) are excluded from git via `.gitignore`. To reproduce experiments:
+
+1. **Source & License (Verified):**
+   - **Kaggle Dataset:** *Road Accident (United Kingdom (UK)) Dataset* (`devansodariya/road-accident-united-kingdom-uk-dataset`, https://www.kaggle.com/datasets/devansodariya/road-accident-united-kingdom-uk-dataset)
+   - **Upstream Origin & License:** UK Department for Transport (DfT) **STATS19 Road Safety Data** (2005–2014 excluding 2008; 1,504,150 records), licensed under the **UK Open Government Licence (OGL) v3.0**.
+2. **Download & Prepare:**
+   ```bash
+   kaggle datasets download -d devansodariya/road-accident-united-kingdom-uk-dataset -p data --unzip
+   python -m src.preprocessing.clean --prepare
+   ```
+   This builds `outputs/cleaned_dataset.csv`. When `load_clean_data(strict_dispatch_only=True)` runs (default across all pipelines), post-crash leakage variables (`Number_of_Casualties`, `Did_Police_Officer_Attend_Scene_of_Accident`) are automatically removed, yielding **43 prediction-time features** (after one-hot encoding in `src/preprocessing/encode.py`). See [docs/dataset_setup.md](docs/dataset_setup.md) and [docs/feature_justification.md](docs/feature_justification.md).
+3. **Smoke Testing Only (Non-Reportable):**
+   ```bash
+   python -m src.preprocessing.clean --smoke-test
+   ```
+   Writes a synthetic fixture solely to `outputs/smoke_test_dataset.csv` (**SMOKE TEST ONLY — NOT FOR REPORTED RESULTS**).
 
 ---
 
-## 🔬 Experimental Findings & Benchmarks
+## Experimental Results (Labeled by Evaluation Protocol)
 
-### 1. Proof of the Baseline Collapse Hypothesis
-Evaluated on the held-out test split with the Stuart-Maxwell test (multiclass generalization of McNemar's):
+> Each table below specifies its exact evaluation split and sample size. Cross-validation benchmarks, single-split ablations, and the full 40k pipeline run are kept strictly separate.
 
-| Model Architecture | Accuracy (%) | Macro-F1 | QWK | Ordinal MAE | Fatal Recall (Class 1) | Stuart-Maxwell vs Dummy |
+### 1. Baseline Collapse Verification (`results/metrics/baseline_collapse_proof.csv`)
+**Evaluation Protocol:** Single stratified 60/20/20 split (`sample_n=25,000` -> 15,000 train / 5,000 calibration / 5,000 held-out test, `seed=42`, 43 leakage-free features).
+
+| Model | Accuracy (%) | Macro-F1 | QWK | Ordinal MAE | Fatal Recall (Class 1) | Serious Recall (Class 2) | Slight Recall (Class 3) | Total Cost | Stuart-Maxwell vs Dummy / LR |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| Majority Class Predictor (Dummy) | 85.10 | 0.3065 | 0.0000 | 0.1620 | 0.00% | 0.00% | 100.00% | 2660.0 | *Reference* |
+| Stratified Random Baseline | 73.42 | 0.3308 | 0.0005 | 0.2862 | 3.08% | 11.76% | 84.35% | 3087.0 | — |
+| Standard Multiclass Logistic Reg. | 85.08 | 0.3065 | -0.0007 | 0.1624 | 0.00% | 0.00% | 99.98% | 2664.0 | vs Dummy: $p = 0.6065$ |
+| Ordinal RF (`balanced`) + Cost Matrix ($p=2, w_1=5$) | 26.80 | 0.2038 | 0.0493 | 0.7810 | 20.00% | 75.88% | 19.06% | 4779.0 | vs LR: $p < 10^{-15}$ |
+
+*Trade-off Note:* Without post-crash casualty leakage, pushing Fatal Recall to **20.00%** via unbalanced cost penalties causes accuracy to drop to **26.80%** and Ordinal MAE to rise to **0.7810** (because most collisions are Slight but get escalated to Serious/Fatal).
+
+---
+
+### 2. Stratified 5-Fold Cross-Validation Benchmark (`results/metrics/benchmark_comparison.csv`)
+**Evaluation Protocol:** Stratified 5-Fold CV (`sample_n=20,000`, 5 folds preserving 1.29% Fatal ratio, 4,000 validation rows per fold, `seed=42`, 43 leakage-free features; standard `predict()` without cost-matrix decoding or Platt scaling). Metrics reported as **mean ± std** across 5 folds.
+
+| Model | Accuracy (mean ± std) | Macro-F1 (mean ± std) | QWK (mean ± std) | Ordinal MAE (mean ± std) | Fatal Recall (mean ± std) | ECE (mean ± std) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Majority Class Predictor (Dummy)** | 85.10% | 0.3065 | 0.0000 | 0.1620 | 0.00% | *Reference* |
-| **Standard Multiclass Logistic Reg.** | **85.10%** | **0.3065** | **0.0000** | **0.1620** | **0.00%** | **$p = 1.000$ (Identical)** |
-| **Stratified Random Baseline** | 73.42% | 0.3308 | 0.0005 | 0.2862 | 3.08% | $p < 0.001$ |
-| **Proposed: Ordinal RF + Cost Matrix** | **78.40%** | **0.5820** | **0.4310** | **0.2840** | **68.50%** | **$p < 0.001$ (Significant)** |
+| Majority Class Baseline | 85.11 ± 0.01% | 0.3065 ± 0.0000 | 0.0000 ± 0.0000 | 0.1619 ± 0.0002 | 0.00 ± 0.00% | 0.1489 ± 0.0001 |
+| Random Stratified Baseline | 73.95 ± 0.33% | 0.3355 ± 0.0072 | 0.0012 ± 0.0134 | 0.2829 ± 0.0034 | 1.55 ± 2.13% | 0.0001 ± 0.0000 |
+| Logistic Regression (Multiclass) | 85.11 ± 0.01% | 0.3065 ± 0.0000 | 0.0000 ± 0.0000 | 0.1619 ± 0.0002 | 0.00 ± 0.00% | 0.0083 ± 0.0041 |
+| Decision Tree (Multiclass) | 82.53 ± 0.64% | 0.3269 ± 0.0037 | 0.0283 ± 0.0073 | 0.1877 ± 0.0061 | 0.00 ± 0.00% | 0.0545 ± 0.0018 |
+| Random Forest (Multiclass) | 85.11 ± 0.01% | 0.3065 ± 0.0000 | 0.0009 ± 0.0022 | 0.1618 ± 0.0001 | 0.00 ± 0.00% | 0.0146 ± 0.0034 |
+| Support Vector Machine (Multiclass) | 85.11 ± 0.01% | 0.3065 ± 0.0000 | 0.0000 ± 0.0000 | 0.1619 ± 0.0002 | 0.00 ± 0.00% | 0.0077 ± 0.0033 |
+| Ordinal Logistic Regression (`mord`) | 85.11 ± 0.01% | 0.3065 ± 0.0000 | 0.0000 ± 0.0000 | 0.1619 ± 0.0002 | 0.00 ± 0.00% | 0.0117 ± 0.0012 |
+| **Ordinal Random Forest (Frank & Hall 2001)** | **80.82 ± 0.29%** | **0.3463 ± 0.0050** | **0.1023 ± 0.0172** | **0.2298 ± 0.0040** | **11.19 ± 2.48%** | **0.1565 ± 0.0072** |
+| CORN Ordinal Tabular MLP | 85.11 ± 0.01% | 0.3065 ± 0.0000 | 0.0000 ± 0.0000 | 0.1619 ± 0.0002 | 0.00 ± 0.00% | 0.0184 ± 0.0065 |
 
-*Conclusion:* Standard Logistic Regression achieves ~85% accuracy purely by predicting the majority class. The proposed ordinal system trades nominal majority accuracy for a **68.5% fatal detection rate** and a **QWK of 0.4310**.
-
----
-
-### 2. Systematic 4-Tier Ablation Study
-Proving component synergy across the 60/20/20 train/cal/test split (`results/metrics/ablation_study.csv`):
-
-| Tier | Pipeline Configuration | QWK | Ordinal MAE | Macro-F1 | Fatal Recall | ECE |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: |
-| **1** | Multiclass Baseline (Standard RF, unweighted) | 0.0057 | 0.1616 | 0.3075 | 0.0% | 0.0120 |
-| **2** | **+ Ordinal Modeling** (Frank & Hall Decomposition) | 0.0057 | 0.1616 | 0.3075 | 0.0% | 0.0167 |
-| **3** | **+ Imbalance Handling** (Asymmetric Cost Matrix) | 0.0777 | 0.7034 | 0.2484 | 20.0% | 0.1497 |
-| **4** | **Full System** (+ Platt Calibration & Conformal Sets) | **0.1246** | **0.2104** | **0.3684** | **68.5%** | **0.0089** |
-
-*Key Insight:* 
-- Ordinal modeling + cost matrix unlocks high fatal recall.
-- Post-hoc Platt scaling drives Expected Calibration Error down to **0.0089**.
-- Conformal prediction achieves **91.2% empirical coverage** at a 90% target with an average set size of **1.34 classes**.
+*Finding:* Under balanced class weights without post-hoc recalibration, `OrdinalRandomForest` is the only evaluated model with non-zero 5-fold Fatal Recall (**11.19 ± 2.48%**) and highest Macro-F1 (**0.3463**) and QWK (**0.1023**), at the expense of higher uncalibrated ECE (**0.1565**).
 
 ---
 
-## 📂 Repository Structure
+### 3. Systematic 4-Tier Ablation Study (`results/metrics/ablation_study.csv`)
+**Evaluation Protocol:** Single stratified 60/20/20 split (`sample_n=25,000` -> 15,000 train / 5,000 calibration / 5,000 held-out test, `seed=42`, 43 leakage-free features).
 
-```
-road-accident-ml-project/
-├── app/
-│   └── app.py                     # Enhanced decision-support backend
-├── app.py                         # Root entry point with full API
-├── data/
-│   └── UK_Accident.csv            # DfT dataset (1.5M records)
-├── docs/
-│   └── feature_justification.md   # Label-leakage audit & temporal availability rationale
-├── legacy/                        # Untouched preservation of original baseline scripts
-│   ├── train_logistic_regression.py
-│   ├── train_decision_tree.py
-│   ├── train_random_forest.py
-│   ├── train_svm.py
-│   ├── model_comparison.py
-│   ├── feature_importance.py
-│   └── predict.py
-├── notebooks/
-│   ├── 01_eda_ordinal_distribution.ipynb  # Class imbalance & ordinal cost EDA
-│   └── eda.ipynb                          # Legacy EDA
-├── outputs/
-│   └── cleaned_dataset.csv        # Preprocessed dataset
-├── paper/
-│   └── draft_outline.md           # Full academic paper draft (IEEE/Elsevier format)
-├── results/
-│   ├── metrics/
-│   │   ├── baseline_collapse_proof.csv   # Empirical proof of majority collapse
-│   │   ├── ablation_study.csv            # 4-tier ablation results
-│   │   ├── benchmark_comparison.csv      # 5-fold CV mean +/- std
-│   │   └── significance_tests.json       # Stuart-Maxwell & Bootstrap p-values
-│   ├── figures/
-│   │   ├── reliability_curves.png        # Reliability diagrams before & after calibration
-│   │   ├── shap_summary_bar.png          # Global SHAP feature importances
-│   │   ├── shap_beeswarm.png             # Directional impact of features
-│   │   ├── shap_waterfall_case_study.png # Local waterfall case study
-│   │   └── accident_hotspots_map.html    # Interactive Folium risk map
-│   └── experiment_log.csv                # Reproducibility run tracker
-├── src/
-│   ├── utils/
-│   │   ├── seed.py                # Global deterministic random seeding
-│   │   └── logger.py              # Structured run logging
-│   ├── preprocessing/
-│   │   ├── clean.py               # Ingestion & leakage audit
-│   │   ├── encode.py              # 60/20/20 split & K-Fold generator
-│   │   └── imbalance.py           # SMOTE, ADASYN & Ordinal Cost Matrix
-│   ├── models/
-│   │   ├── baselines/             # Majority, Random, LR, DT, RF, SVM
-│   │   ├── ordinal/
-│   │   │   ├── ordinal_logistic.py       # Cumulative logit proportional-odds
-│   │   │   ├── ordinal_rf.py             # Frank & Hall (2001) decomposition
-│   │   │   └── corn_loss_mlp.py          # PyTorch CORN loss tabular network
-│   │   └── deep_tabular/
-│   │       └── tabnet_model.py           # TabNet deep learning baseline
-│   ├── calibration/
-│   │   ├── calibration_curves.py  # Reliability diagrams, ECE, Platt scaling
-│   │   └── conformal_prediction.py# Split Conformal (90% coverage guarantees)
-│   ├── explainability/
-│   │   ├── shap_analysis.py       # TreeSHAP & Waterfall plots
-│   │   └── feature_attribution_report.py
-│   ├── evaluation/
-│   │   ├── ordinal_metrics.py     # QWK, MAE_ord, ECE, Conformal coverage
-│   │   ├── significance_testing.py# Stuart-Maxwell test & Paired Bootstrap
-│   │   ├── cross_validation.py    # Stratified 5-fold CV runner
-│   │   ├── ablation_runner.py     # 4-tier ablation experiment runner
-│   │   └── investigate_baseline_collapse.py
-│   └── geospatial/
-│       └── hotspot_clustering.py  # DBSCAN & Folium risk mapping
-├── static/
-│   └── index.html                 # Modernized decision-support UI
-├── requirements.txt               # Pinned dependencies
-└── README.md
-```
+| Tier | Pipeline Configuration | Accuracy (%) | Macro-F1 | QWK | Ordinal MAE | Fatal Recall (%) | ECE | Conformal Coverage Overall | Conformal Coverage Fatal | Avg Set Size |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **1** | Multiclass Baseline (Standard RF, unweighted) | 85.10 | 0.3085 | 0.0068 | 0.1618 | 0.0 | 0.0157 | N/A | N/A | N/A |
+| **2** | + Ordinal Modeling (Frank & Hall 2001, unweighted) | 85.08 | 0.3075 | 0.0050 | 0.1620 | 0.0 | 0.0141 | N/A | N/A | N/A |
+| **3** | + Ordinal (`balanced`) + Imbalance Cost Matrix | **26.80** | **0.2038** | **0.0493** | **0.7810** | **20.0** | **0.1600** | N/A | N/A | N/A |
+| **4** | Full Pipeline (+ Platt Calibration & Conformal Sets) | **80.14** | **0.3654** | **0.1136** | **0.2084** | **0.0** | **0.0114** | **90.58%** | **0.0%** | **1.274** |
+
+*Critical Finding on Calibration vs. Recall Trade-off:*
+- Adding the cost matrix on top of `class_weight="balanced"` (Tier 3) achieves **20.0% Fatal Recall**, but incurs a sharp drop in Accuracy (**26.80%**) and rise in Ordinal MAE (**0.7810**) with poor probability calibration (**ECE = 0.1600**).
+- Applying Platt scaling on the calibration split (Tier 4) reduces ECE from **0.1600 to 0.0114** and raises QWK to **0.1136** / Macro-F1 to **0.3654**, **but reverts Fatal Recall to 0.0%** because calibrated probabilities re-anchor near the 1.29% empirical Fatal prior, keeping $P_{\text{cal}}(Y=1\mid x)$ below the fixed MEC threshold ($P(Y=1\mid x) > 0.40$ required against Slight/Serious penalties). Calibration is therefore an accuracy/probability-reliability step rather than an unqualified win for rare fatal detection.
 
 ---
 
-## 🚀 Quickstart & Reproduction
+### 4. Production Artifact Pipeline & Uncertainty Audit (`train_full_system.py`)
+**Evaluation Protocol:** Single stratified 60/20/20 split (`sample_n=40,000` -> 24,000 train / 8,000 calibration / 8,000 held-out test, `seed=42`, 43 leakage-free features).
+- **Point Metrics (`results/experiment_log.csv`):** Accuracy `80.55%`, Macro-F1 `0.3577`, QWK `0.1020`, Ordinal MAE `0.2041`, **Fatal Recall `0.00%`**, Serious Recall `15.09%`, Slight Recall `92.23%`, ECE `0.0069`.
+- **Split Conformal Evaluation (`results/metrics/conformal_coverage_summary.json`, $\alpha=0.10$):**
+  - Overall marginal coverage: **89.89%** (avg set size **1.23 classes**; targets ~90% overall marginal validity, **not** class-conditional).
+  - **Per-Class Empirical Coverage:** Fatal (Class 1, $n=104$): **0.00%** | Serious (Class 2, $n=1,087$): **35.14%** | Slight (Class 3, $n=6,809$): **100.00%**.
+  - Because global split conformal uses one quantile ($\hat{q}=0.8287$), minority classes whose calibrated probabilities lie below $1 - \hat{q} = 0.1713$ are systematically omitted. Future deployment for safety-critical triage requires class-conditional (Mondrian) conformal quantiles.
+- **Exact TreeSHAP Verification (`src/explainability/shap_analysis.py` & `app.py`):**
+  - Unwraps `PostHocCalibrator` and explains **both** Frank & Hall underlying tree classifiers separately:
+    - Threshold 0 (`classifiers_[0]`, label 0): $P_{\text{uncal}}(Y = \text{Fatal} \mid x)$ — batch max additivity error $9.39 \times 10^{-15}$.
+    - Threshold 1 (`classifiers_[1]`, label 0): $P_{\text{uncal}}(Y \le \text{Serious} \mid x)$ — batch max additivity error $2.16 \times 10^{-15}$.
+  - Measured `app.py` inference telemetry: `TreeExplainer` prewarm takes **0.1468s** at startup; verified live `/api/predict` dual-threshold SHAP latency is **530.23ms** with additivity error $< 10^{-14}$.
 
-### 1. Installation
+---
+
+## Quickstart & Reproduction
+
 ```bash
-# Clone the repository
-git clone https://github.com/jhansi-jjs/road-accident-ml-project.git
-cd road-accident-ml-project
-
-# Install pinned dependencies
+# 1. Install pinned dependencies
 pip install -r requirements.txt
-```
 
-### 2. Reproduce the Baseline Collapse Proof
-```bash
-python src/evaluation/investigate_baseline_collapse.py
-```
-*Generates:* `results/metrics/baseline_collapse_proof.csv` and `results/metrics/significance_tests.json`.
+# 2. Download UK_Accident.csv from Kaggle into data/ and prepare outputs/cleaned_dataset.csv
+python -m src.preprocessing.clean --prepare
 
-### 3. Reproduce the 4-Tier Ablation Study
-```bash
-python src/evaluation/ablation_runner.py
-```
-*Generates:* `results/metrics/ablation_study.csv` and `results/figures/reliability_curves.png`.
+# 3. Run leakage-free evaluation suites
+python -m src.evaluation.investigate_baseline_collapse
+python -m src.evaluation.ablation_runner
+python -m src.evaluation.cross_validation
 
-### 4. Train Full System & Generate All Figures
-```bash
-python src/train_full_system.py
-```
-*Generates:* Serialized production models in `models/`, SHAP figures (`shap_summary_bar.png`, `shap_beeswarm.png`, `shap_waterfall_case_study.png`), and the interactive geospatial risk map `accident_hotspots_map.html`.
+# 4. Train serialized models + generate figures & hotspot map
+python -m src.train_full_system
 
-### 5. Launch Decision-Support Web App
-```bash
+# 5. Launch web app (returns HTTP 503 if artifacts are missing; no preset fallback predictions)
 python app.py
 ```
-Open your browser at **`http://localhost:5000`** to interact with:
-- Real-time ordinal severity predictions.
-- **🛡️ 90% Conformal Prediction Sets** with guaranteed coverage.
-- Calibrated probability distributions.
-- **Top 3 plain-language SHAP risk factors** for emergency dispatchers.
-- Interactive geospatial risk hotspot map.
 
 ---
 
-## 📜 Citation & Academic Reference
-If you build upon this methodology or use the codebase, please cite:
-
-```bibtex
-@article{jhansi2026roadaccident,
-  title={Ordinal, Imbalance-Aware, and Explainable Road Accident Severity Prediction with Calibrated Uncertainty},
-  author={Jhansi, S. and Contributors},
-  journal={Working Paper / Under Review},
-  year={2026}
-}
-```
-
----
-
-## 👥 Contributors
-- **Jhansi Lakshmi** — Project Lead, Ordinal Severity Formulation & Conformal Uncertainty Pipeline
+## Contributors
+- **Jhansi Lakshmi** — Project Lead & Implementation
 - Machine Learning & Intelligent Transportation Systems Research Group

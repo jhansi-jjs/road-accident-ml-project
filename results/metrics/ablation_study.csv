@@ -1,5 +1,5 @@
-Ablation Tier,Ordinal Modeling,Imbalance Handling,Calibrated Uncertainty,Accuracy (%),Macro-F1,QWK,Ordinal MAE,Fatal Recall (%),ECE
-1. Multiclass Baseline (Standard RF),No,None (Unweighted),No,85.12,0.3075,0.0057,0.1616,0.0,0.012
-2. + Ordinal Modeling (Frank & Hall 2001),Yes (Binary Decomposition),None (Unweighted),No,85.12,0.3075,0.0057,0.1616,0.0,0.0167
-3. + Ordinal + Imbalance Cost-Matrix,Yes (Binary Decomposition),Yes (Asymmetric Ordinal Cost Matrix),No,33.56,0.2484,0.0777,0.7034,20.0,0.1497
-4. Full Pipeline (+ Calibration & Conformal),Yes (Binary Decomposition),Yes (Asymmetric Ordinal Cost Matrix),Yes (Platt Scaled + Conformal Sets),79.9,0.3684,0.1246,0.2104,0.0,0.0089
+Ablation Tier,Ordinal Modeling,Imbalance Handling,Calibrated Uncertainty,Accuracy (%),Macro-F1,QWK,Ordinal MAE,Fatal Recall (%),ECE,Conformal Coverage Overall (%),Conformal Coverage Fatal (%),Conformal Avg Set Size
+1. Multiclass Baseline (Standard RF),No,None (Unweighted),No,85.1,0.3085,0.0068,0.1618,0.0,0.0157,N/A,N/A,N/A
+2. + Ordinal Modeling (Frank & Hall 2001),Yes (Binary Decomposition),None (Unweighted),No,85.08,0.3075,0.005,0.162,0.0,0.0141,N/A,N/A,N/A
+3. + Ordinal + Imbalance Cost-Matrix,Yes (Binary Decomposition),Yes (Asymmetric Ordinal Cost Matrix),No,26.8,0.2038,0.0493,0.781,20.0,0.16,N/A,N/A,N/A
+4. Full Pipeline (+ Calibration & Conformal),Yes (Binary Decomposition),Yes (Asymmetric Ordinal Cost Matrix),Yes (Platt Scaled + Conformal Sets),80.14,0.3654,0.1136,0.2084,0.0,0.0114,90.58,0.0,1.274

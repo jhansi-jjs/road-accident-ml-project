@@ -22,13 +22,13 @@ A critical flaw in standard road accident severity literature is **label leakage
 | `Junction_Control` | Traffic Engineering | **Pre-crash** | None | Signalized, give-way, stop sign, uncontrolled. |
 | `Pedestrian_Crossing-Human_Control` | Safety Infrastructure | **Pre-crash** | None | School patrol, police control, none. |
 | `Pedestrian_Crossing-Physical_Facilities` | Safety Infrastructure | **Pre-crash** | None | Zebra crossing, pedestrian phase signal, footbridge, none. |
-| `Number_of_Vehicles` | Collision Geometry | **At-crash** | Minimal | Number of vehicles involved in the collision. Represents collision complexity (multi-vehicle pileup vs single-vehicle obstacle collision). Available at dispatch. |
-| `Did_Police_Officer_Attend_Scene_of_Accident` | Operational Response | **Post-crash** | **Moderate Leakage** | Police attendance is legally mandated for fatal/severe injury collisions in the UK, whereas slight property-only or minor bump incidents may be reported without attendance. Flagged as operational artifact. |
-| `Number_of_Casualties` | Medical Outcome | **Post-crash** | **High Entanglement** | The number of casualties is directly correlated with severity definitions (e.g. fatal accident = $\ge 1$ death). Evaluated with caution; model tested with and without post-crash entanglement to guarantee pre-dispatch deployability. |
+| `Number_of_Vehicles` | Collision Geometry | **At-crash (Dispatch Call)** | Minimal | Number of vehicles involved in the collision. Typically observable at the initial emergency report ("multi-vehicle vs single-vehicle collision"), though subject to scene update. |
+| `Did_Police_Officer_Attend_Scene_of_Accident` | Operational Response | **Post-crash (Excluded)** | **Moderate Leakage** | Police attendance is legally mandated for fatal/severe injury collisions in the UK. **Excluded by default (`strict_dispatch_only=True`)** from training, evaluation, and deployment. |
+| `Number_of_Casualties` | Medical Outcome | **Post-crash (Excluded)** | **High Entanglement** | Casualty count is a direct downstream outcome of severity definitions (e.g., fatal crash = $\ge 1$ death) and is unknown prior to EMS triage. **Excluded by default (`strict_dispatch_only=True`)** from training, evaluation, and deployment. |
 
 ---
 
-## Dual Feature Set Protocol for Research Rigor
-To demonstrate complete academic transparency, our framework defines two feature evaluation configurations:
-1. **Full Operational Set (Benchmark)**: Includes all recorded tabular indicators (matches standard published benchmarks for direct comparison).
-2. **Pre-Dispatch / Pure Predictive Set (Strict No-Leakage)**: Excludes post-event operational features (`Did_Police_Officer_Attend_Scene_of_Accident`, `Number_of_Casualties`), using only environmental, structural, temporal, and initial collision attributes available *before or at the precise moment of emergency dispatch*.
+## Strict Prediction-Time Feature Policy
+To eliminate outcome leakage:
+1. **Default Pipeline (`strict_dispatch_only=True`)**: Excludes post-event variables (`Did_Police_Officer_Attend_Scene_of_Accident`, `Number_of_Casualties`) from cross-validation, ablation experiments, final training, and the live Flask inference form/API, retaining only pre-crash structural/environmental variables and initial collision vehicle count (`43` one-hot/numeric features).
+2. **Audit Traceability**: Legacy pre-audit baselines retained all `45` columns (`strict_dispatch_only=False`), which is disabled by default and never deployed.

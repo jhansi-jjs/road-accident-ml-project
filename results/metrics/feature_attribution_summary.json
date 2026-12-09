@@ -1,20 +1,113 @@
-[
-  {
-    "priority": 1,
-    "domain": "Speed Regulation",
-    "finding": "Speed limit is the single strongest physical predictor of fatal and serious outcomes, reflecting kinetic energy dissipation (E_k ~ v^2).",
-    "policy_recommendation": "Targeted deployment of automated speed enforcement cameras in high-collision rural corridors."
+{
+  "method": "TreeSHAP on Frank & Hall (2001) OrdinalRandomForest underlying binary classifiers",
+  "threshold_0_target": "P_uncal(Y = Fatal | x) [classifiers_[0], class label 0]",
+  "threshold_1_target": "P_uncal(Y <= Serious | x) [classifiers_[1], class label 0]",
+  "additivity_verification": {
+    "max_abs_err_fatal": 9.38832345198648e-15,
+    "max_abs_err_severe": 2.1649348980190553e-15
   },
-  {
-    "priority": 2,
-    "domain": "Rural Highway Infrastructure",
-    "finding": "Rural roadway classifications have higher fatal severity odds due to higher permissible speeds and extended EMS transit latency.",
-    "policy_recommendation": "Install audible rumble strips and improved roadside barrier deflection on single-carriageway rural trunk routes."
-  },
-  {
-    "priority": 3,
-    "domain": "Visibility & Lighting",
-    "finding": "Darkness with unlit street lighting multiplies severe injury probability by over 35% compared to daylight.",
-    "policy_recommendation": "Prioritize smart LED street illumination at rural and semi-urban junctions."
-  }
-]
+  "top_global_drivers_fatal": [
+    {
+      "rank": 1,
+      "feature": "Speed_limit",
+      "mean_abs_shap_fatal": 0.074952
+    },
+    {
+      "rank": 2,
+      "feature": "Police_Force",
+      "mean_abs_shap_fatal": 0.056377
+    },
+    {
+      "rank": 3,
+      "feature": "Year",
+      "mean_abs_shap_fatal": 0.04604
+    },
+    {
+      "rank": 4,
+      "feature": "Number_of_Vehicles",
+      "mean_abs_shap_fatal": 0.04015
+    },
+    {
+      "rank": 5,
+      "feature": "Day_of_Week",
+      "mean_abs_shap_fatal": 0.039559
+    },
+    {
+      "rank": 6,
+      "feature": "Urban_or_Rural_Area_2",
+      "mean_abs_shap_fatal": 0.037198
+    },
+    {
+      "rank": 7,
+      "feature": "1st_Road_Class",
+      "mean_abs_shap_fatal": 0.036449
+    },
+    {
+      "rank": 8,
+      "feature": "Junction_Control_Unknown",
+      "mean_abs_shap_fatal": 0.029948
+    },
+    {
+      "rank": 9,
+      "feature": "2nd_Road_Class",
+      "mean_abs_shap_fatal": 0.025688
+    },
+    {
+      "rank": 10,
+      "feature": "Weather_Conditions_Fine without high winds",
+      "mean_abs_shap_fatal": 0.022765
+    }
+  ],
+  "top_global_drivers_severe": [
+    {
+      "rank": 1,
+      "feature": "Number_of_Vehicles",
+      "mean_abs_shap_severe": 0.060585
+    },
+    {
+      "rank": 2,
+      "feature": "Police_Force",
+      "mean_abs_shap_severe": 0.021525
+    },
+    {
+      "rank": 3,
+      "feature": "Urban_or_Rural_Area_2",
+      "mean_abs_shap_severe": 0.021466
+    },
+    {
+      "rank": 4,
+      "feature": "Speed_limit",
+      "mean_abs_shap_severe": 0.021124
+    },
+    {
+      "rank": 5,
+      "feature": "Road_Type_Single carriageway",
+      "mean_abs_shap_severe": 0.017912
+    },
+    {
+      "rank": 6,
+      "feature": "Year",
+      "mean_abs_shap_severe": 0.016522
+    },
+    {
+      "rank": 7,
+      "feature": "2nd_Road_Class",
+      "mean_abs_shap_severe": 0.01441
+    },
+    {
+      "rank": 8,
+      "feature": "Day_of_Week",
+      "mean_abs_shap_severe": 0.013519
+    },
+    {
+      "rank": 9,
+      "feature": "1st_Road_Class",
+      "mean_abs_shap_severe": 0.013449
+    },
+    {
+      "rank": 10,
+      "feature": "Junction_Control_Unknown",
+      "mean_abs_shap_severe": 0.013448
+    }
+  ]
+}

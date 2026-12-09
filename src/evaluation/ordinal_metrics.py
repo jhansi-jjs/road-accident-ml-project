@@ -57,13 +57,21 @@ def compute_ordinal_total_cost(y_true: np.ndarray, y_pred: np.ndarray, cost_matr
     return float(np.sum(cm * cost_matrix))
 
 def compute_conformal_metrics(prediction_sets: List[List[int]], y_true: np.ndarray) -> Dict[str, float]:
-    """Computes empirical coverage and average prediction set size."""
-    y_true_arr = np.array(y_true)
-    covered = [y_true_arr[i] in prediction_sets[i] for i in range(len(y_true_arr))]
+    """Computes overall marginal coverage, per-class empirical coverage, and average prediction set size."""
+    y_true_arr = np.array(y_true, dtype=int)
+    covered = np.array([y_true_arr[i] in prediction_sets[i] for i in range(len(y_true_arr))], dtype=float)
     coverage = float(np.mean(covered))
     avg_size = float(np.mean([len(s) for s in prediction_sets]))
+
+    fatal_mask = (y_true_arr == 1)
+    serious_mask = (y_true_arr == 2)
+    slight_mask = (y_true_arr == 3)
+
     return {
         "conformal_coverage": coverage,
+        "conformal_fatal_coverage": float(np.mean(covered[fatal_mask])) if np.any(fatal_mask) else 0.0,
+        "conformal_serious_coverage": float(np.mean(covered[serious_mask])) if np.any(serious_mask) else 0.0,
+        "conformal_slight_coverage": float(np.mean(covered[slight_mask])) if np.any(slight_mask) else 0.0,
         "conformal_avg_set_size": avg_size
     }
 

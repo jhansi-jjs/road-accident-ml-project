@@ -30,7 +30,9 @@ def log_experiment(model_name: str,
     
     df_entry = pd.DataFrame([entry])
     if LOG_FILE.exists():
-        df_entry.to_csv(LOG_FILE, mode="a", header=False, index=False)
+        existing = pd.read_csv(LOG_FILE)
+        combined = pd.concat([existing, df_entry], ignore_index=True)
+        combined.to_csv(LOG_FILE, index=False)
     else:
         df_entry.to_csv(LOG_FILE, mode="w", header=True, index=False)
     print(f"[LOGGER] Logged experiment '{model_name}' -> {LOG_FILE}")

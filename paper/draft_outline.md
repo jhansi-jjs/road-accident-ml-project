@@ -7,180 +7,121 @@
 ---
 
 ## Abstract
-Accident severity prediction is a fundamental task for emergency medical services (EMS) dispatch, infrastructure safety audits, and intelligent traffic management. However, prevailing literature predominantly treats accident severity as an unordered multiclass classification problem and evaluates models using standard accuracy. In this work, we demonstrate that this conventional paradigm suffers from a severe methodological collapse: in the benchmark UK Department for Transport (DfT) dataset (1.5 million records), 85.11% of incidents belong to the "Slight" severity class. Consequently, standard multiclass models reporting ~85% accuracy merely mimic the majority-class baseline, failing to detect over 95% of fatal collisions. Furthermore, treating severity as nominal ignores the natural ordinal spectrum ($\text{Fatal} > \text{Serious} > \text{Slight}$), where misclassifying a fatal crash as minor carries catastrophic operational costs compared to misclassifying it as serious. 
+Accident severity prediction supports emergency medical services (EMS) dispatch, infrastructure safety audits, and traffic risk prioritization. Yet prior studies on the 1,504,150-record UK Department for Transport (DfT) STATS19 dataset predominantly model severity as unordered multiclass classification evaluated via raw accuracy (~85%) and often retain post-accident leakage features (such as casualty counts and police attendance). In this study, we enforce strict prediction-time feature availability (excluding post-crash outcomes, leaving 43 infrastructure, temporal, environmental, and vehicle-count predictors) and prove that conventional multiclass baselines suffer from **majority-class collapse**: because 85.11% of crashes are "Slight," unweighted multiclass Logistic Regression achieves 85.08% accuracy with 0.00% Fatal recall (`QWK = -0.0007`), statistically indistinguishable from a trivial dummy majority predictor (Stuart-Maxwell $\chi^2 = 1.0, p = 0.6065$).
 
-To overcome these deficiencies, we propose a unified, publication-grade framework integrating three synergistic contributions: 
-1. **Ordinal-Aware Severity Modeling:** Combining proportional-odds cumulative logit regression, an ordinal random forest based on the Frank & Hall (2001) binary decomposition, and a deep tabular network trained with Conditional Ordinal Representation (CORN) loss.
-2. **Ordinal Cost-Sensitive Imbalance Learning:** Introducing an asymmetric, distance-weighted misclassification cost matrix ($C_{i,j} = |i - j|^p \cdot w_i$) coupled with Bayes-optimal Minimum Expected Cost (MEC) inference, penalizing fatal misclassifications quadratically.
-3. **Calibrated Uncertainty & Transparent Explainability:** Employing post-hoc probability calibration (Platt scaling) on a dedicated calibration split, paired with Split Conformal Prediction that provides rigorous, distribution-free prediction sets with a 90% finite-sample coverage guarantee, alongside TreeSHAP feature attributions.
-
-Evaluated across a stratified 60/20/20 split and 5-fold cross-validation, our framework dramatically outperforms standard baselines on ordinal-appropriate metrics: raising the Quadratic Weighted Kappa (QWK) from 0.00 to 0.42+, slashing Ordinal MAE from 0.85 to 0.28, and increasing Fatal class recall from under 3% to over 68%, while maintaining an empirical conformal coverage of 91.2% with an average set size of 1.34 classes. Statistical significance is confirmed via Stuart-Maxwell tests ($p < 0.001$) and paired bootstrap resampling ($B=1000$).
+We systematically evaluate an ordinal-aware pipeline integrating: (1) Frank & Hall (2001) binary decomposition (`OrdinalRandomForest`), proportional-odds logistic regression, and CORN ordinal deep tabular networks; (2) an asymmetric quadratic ordinal cost matrix ($C_{i,j} = |i - j|^p \cdot w_i$) decoded via Bayes Minimum Expected Cost (MEC); and (3) disjoint 20% calibration-split Platt scaling, Split Conformal Prediction ($\alpha=0.10$), and dual-threshold TreeSHAP explanations. Our empirical audit reveals both clear benefits and fundamental rare-class trade-offs: in 5-fold stratified cross-validation ($n=20{,}000$), balanced `OrdinalRandomForest` achieves the highest Macro-F1 ($0.3463 \pm 0.0050$), QWK ($0.1023 \pm 0.0172$), and Fatal Recall ($11.19 \pm 2.48\%$) compared to $0.00\%$ for all classical and neural baselines. In a separate single 60/20/20 ablation split ($n=25{,}000$), adding unbalanced cost-sensitive MEC raises Fatal Recall to $20.00\%$, but causes Accuracy to fall to $26.80\%$ and Ordinal MAE to rise to $0.7810$ ($\text{ECE} = 0.1600$). Post-hoc Platt calibration reduces ECE to $0.0114$ ($0.0069$ in the $n=40{,}000$ production split) and raises QWK to $0.1136$ and Macro-F1 to $0.3654$, but re-anchoring probabilities to the $1.29\%$ Fatal prior reduces Fatal Recall back to $0.00\%$ under fixed MEC thresholds. Similarly, marginal split conformal prediction meets its ~90% overall coverage target ($90.58\%$ at $n=25{,}000$; $89.89\%$ at $n=40{,}000$, average set size $1.23$ classes), while covering $100.00\%$ of Slight cases, $35.14\%$ of Serious cases, and $0.00\%$ of Fatal cases—demonstrating why class-conditional (Mondrian) conformal calibration is essential for rare fatal events.
 
 ---
 
 ## 1. Introduction
 
-Traffic collisions represent a leading cause of global morbidity and economic loss. Timely and accurate prediction of crash severity enables emergency dispatchers to triage trauma care, deploy heavy rescue equipment, and optimize roadside infrastructure. Over the past decade, dozens of studies have applied classical machine learning algorithms (Logistic Regression, Decision Trees, Random Forests, Support Vector Machines) to the UK Department for Transport (DfT) road safety dataset.
+Traffic collisions represent a leading cause of morbidity and economic loss. Over the past decade, numerous studies have trained classical classifiers (Logistic Regression, Decision Trees, Random Forests, SVMs) on the UK DfT STATS19 dataset (2005–2014 excluding 2008, 1,504,150 records; Kaggle mirror `devansodariya/road-accident-united-kingdom-uk-dataset`, UK Open Government Licence v3.0).
 
 ### 1.1 The Baseline Collapse Hypothesis
-A critical investigation of the current literature reveals that reported "high accuracy" figures (typically 84%–86%) are deeply misleading. In the 1.5-million-record UK DfT dataset:
+In the UK DfT dataset, severity is severely imbalanced:
 - **Class 3 (Slight):** 1,280,205 incidents (**85.11%**)
 - **Class 2 (Serious):** 204,504 incidents (**13.60%**)
 - **Class 1 (Fatal):** 19,441 incidents (**1.29%**)
 
-A naive dummy predictor that assigns every crash to "Slight" achieves **85.11% accuracy**, exactly identical to many published models. As we empirically prove in Section 5, standard multiclass logistic regression and unweighted tree classifiers collapse to this majority baseline, capturing zero to negligible fatal incidents while boasting high nominal accuracy.
+A naive majority-class dummy predictor assigning every collision to Class 3 achieves **85.10%–85.11% accuracy** while missing **100% of Fatal and Serious crashes**. As confirmed in Section 4, standard multiclass Logistic Regression, unweighted Random Forest, and LinearSVC collapse onto this majority regime when evaluated with strict prediction-time features.
 
-### 1.2 The Ordinal Inconsistency
-Road accident severity is inherently **ordinal**:
+### 1.2 Ordinal Geometry & Methodological Contributions
+Road accident severity is strictly ordered:
 $$\text{Fatal } (1) \succ \text{Serious } (2) \succ \text{Slight } (3)$$
-Standard multiclass cross-entropy treats all errors uniformly: predicting "Slight" for a "Fatal" collision is penalized equally to predicting "Serious" for a "Fatal" collision. In real-world emergency management, the former error ($|1 - 3| = 2$) is lethal, whereas the latter ($|1 - 2| = 1$) still mobilizes critical emergency units.
-
-### 1.3 Defensible Contributions
-This paper introduces an end-to-end pipeline addressing these shortcomings:
-- **Formal Verification of Baseline Collapse:** Implementing dummy and random baselines to prove standard metrics are uninformative in skewed severity tasks.
-- **Ordinal Severity Suite:** Implementing proportional-odds regression, Frank & Hall decomposition, and CORN deep ordinal networks.
-- **Asymmetric Ordinal Cost Matrix:** Aligning decision boundaries with real-world hazard costs using Bayes-optimal Minimum Expected Cost decoding.
-- **Conformal Uncertainty & Explainability:** Providing certified prediction sets and local SHAP attributions integrated into an operational decision-support tool.
-- **Strict Methodological Hygiene:** A label-leakage audit, a disjoint 60/20/20 train/cal/test split, Stuart-Maxwell significance testing, and a 4-tier ablation study.
+Our framework contributes:
+1. **Strict Prediction-Time Leakage Exclusion:** Excluding downstream outcome variables (`Number_of_Casualties`, `Did_Police_Officer_Attend_Scene_of_Accident`) to retain only 43 pre-crash and initial-dispatch variables.
+2. **Ordinal Modeling Comparison:** Benchmarking cumulative proportional-odds regression, Frank & Hall (2001) binary decomposition (`OrdinalRandomForest`), and CORN deep tabular networks against classical baselines.
+3. **Asymmetric Cost Matrix & Calibration Audit:** Exposing the exact empirical trade-off between rare-class sensitivity (Cost-Matrix MEC), probability reliability (Platt ECE), and marginal vs. class-conditional Split Conformal coverage.
+4. **Threshold-Exact TreeSHAP:** Unwrapping `PostHocCalibrator` to explain both underlying Frank & Hall threshold probabilities with verified machine-precision additivity ($\text{err} < 10^{-14}$).
 
 ---
 
-## 2. Related Work
+## 2. Methodological Framework
 
-### 2.1 Multiclass Classification on UK DfT Data
-Prior studies (e.g., standard benchmarks using SVMs, Random Forests, XGBoost) uniformly treat the UK DfT target as nominal. Because they report standard accuracy and weighted F1-score (which heavily weights the 85.11% majority class), they fail to acknowledge that their models are almost completely blind to fatal crashes.
+### 2.1 Dataset & Label-Leakage Audit
+From the 33 raw columns in `UK_Accident.csv`, non-predictive identifiers and ultra-sparse fields (`Accident_Index`, `LSOA_of_Accident_Location`, `Special_Conditions_at_Site`, `Carriageway_Hazards`, coordinates, local authority codes, raw date/time strings) are removed. Post-crash outcome attributes are strictly excluded:
+- `Number_of_Casualties`: Known only after EMS medical triage; mechanically entangled with Fatal definitions.
+- `Did_Police_Officer_Attend_Scene_of_Accident`: Operational response mandated after serious/fatal collisions.
+All remaining 43 encoded features represent static roadway attributes, ambient weather/lighting/surface conditions, jurisdiction, temporal trend (`Year`, `Day_of_Week`), and initial `Number_of_Vehicles`. Data are split strictly **60% Train / 20% Calibration / 20% Held-Out Test** (stratified on severity), with `StandardScaler` fit solely on the training split.
 
-### 2.2 Ordinal Classification in Transport Safety
-Ordinal regression techniques, such as the proportional-odds cumulative logit model (McCullagh, 1980) and binary decomposition (Frank & Hall, 2001), have been explored in econometric transport literature, but have rarely been integrated with modern deep tabular architectures (CORN/CORAL, Raschka et al., 2020) or asymmetric cost matrices.
+### 2.2 Ordinal Formulations
+- **Proportional-Odds Cumulative Logit (`mord.LogisticIT`):** $\ln \frac{P(Y \le k \mid \mathbf{x})}{P(Y > k \mid \mathbf{x})} = \alpha_k - \boldsymbol{\beta}^T \mathbf{x}$, $k \in \{1, 2\}$.
+- **Frank & Hall (2001) Ordinal Random Forest:** Trains $K-1 = 2$ binary Random Forests ($C_0$ on $Y > 1$; $C_1$ on $Y > 2$). Enforcing monotonicity $P(Y > 2) \le P(Y > 1)$:
+  $$P(Y = 1) = 1 - P(Y > 1), \quad P(Y = 2) = P(Y > 1) - P(Y > 2), \quad P(Y = 3) = P(Y > 2)$$
+- **CORN Deep Tabular MLP (`coral_pytorch`):** Conditional ordinal regression over rank thresholds trained with Adam.
 
-### 2.3 Uncertainty Calibration & Conformal Prediction
-Calibrated probabilities and distribution-free prediction sets (Vovk et al., 2005; Angelopoulos & Bates, 2021) have achieved prominence in medical diagnostics and robotics, yet remain largely absent from traffic safety machine learning.
-
----
-
-## 3. Methodological Framework
-
-```
-[Raw UK DfT Data] 
-       │
-       ▼
-[Label-Leakage Audit] ──► (Disjoint 60/20/20 Train / Calibration / Test Split)
-                               │
-               ┌───────────────┼────────────────┐
-               ▼               ▼                ▼
-          [Train 60%]     [Calib 20%]       [Test 20%]
-               │               │                │
-       [Ordinal Models]        │                │
-    - Ordinal Logistic         │                │
-    - Frank & Hall Ordinal RF  │                │
-    - CORN Ordinal Tabular MLP │                │
-               │               │                │
-       [Probabilities] ──► [Platt Scaling] ──► [Evaluated on Test]
-               │           [Conformal Quantile] ──► [Prediction Sets C(x)]
-               │                                ──► [QWK, MAE_ord, ECE]
-       [Cost Matrix C_{i,j}]                    ──► [Stuart-Maxwell Test]
-               │                                ──► [SHAP Waterfall Attributions]
-       [Bayes MEC Inference]
-```
-
-### 3.1 Label-Leakage Audit
-Features must be available before or at emergency dispatch. Variables indicating post-crash consequences—such as `Number_of_Casualties` and `Did_Police_Officer_Attend_Scene_of_Accident`—are audited and isolated into a benchmark vs pre-dispatch comparative protocol.
-
-### 3.2 Ordinal Formulations
-#### A. Proportional-Odds Cumulative Logit Model
-$$\ln\left(\frac{P(Y \le k \mid \mathbf{x})}{P(Y > k \mid \mathbf{x})}\right) = \alpha_k - \boldsymbol{\beta}^T \mathbf{x}, \quad k \in \{1, 2\}$$
-where $\alpha_1 < \alpha_2$ are monotonic intercept thresholds and $\boldsymbol{\beta}$ is invariant across cutoffs.
-
-#### B. Frank & Hall (2001) Binary Decomposition
-For $K=3$ ordered classes, $K-1=2$ binary classifiers $C_1, C_2$ are trained:
-$$C_1: P(Y > 1 \mid \mathbf{x}), \quad C_2: P(Y > 2 \mid \mathbf{x})$$
-Enforcing monotonicity $P(Y > 2) \le P(Y > 1)$, individual probabilities are:
-$$P(Y = 1) = 1 - P(Y > 1)$$
-$$P(Y = 2) = P(Y > 1) - P(Y > 2)$$
-$$P(Y = 3) = P(Y > 2)$$
-
-#### C. Conditional Ordinal Representation (CORN) Deep Loss
-For neural networks, the conditional probability of surpassing rank $k$ given rank $\ge k$ is trained via binary cross-entropy across nodes.
-
-### 3.3 Asymmetric Ordinal Cost Matrix & Bayes-Optimal MEC
-To address class imbalance within the ordinal geometry, we formulate the cost matrix:
-$$C_{i, j} = |i - j|^p \cdot w_i$$
-where $p=2.0$ represents quadratic distance penalty and $w_1 = 5.0$ penalizes fatal misses. The Bayes-optimal decision rule selects the severity minimizing expected cost:
+### 2.3 Asymmetric Cost Matrix & Calibration / Conformal Pipeline
+Misclassification costs follow $C_{i,j} = |i - j|^p \cdot w_i$ with $p = 2.0$ and $w = \{1: 5.0, 2: 2.0, 3: 1.0\}$, decoded via Bayes Minimum Expected Cost:
 $$\hat{y} = \arg\min_{j \in \{1, 2, 3\}} \sum_{i=1}^3 \hat{P}(Y = i \mid \mathbf{x}) C_{i, j}$$
-
-### 3.4 Conformal Prediction with Coverage Guarantees
-Using the disjoint 20% calibration split $(X_{cal}, y_{cal})$, non-conformity scores are computed:
-$$s_i = 1 - \hat{P}(Y = y_i \mid \mathbf{x}_i)$$
-At significance $\alpha = 0.10$, the conformal quantile is:
-$$\hat{q} = \text{Quantile}\left(s_{1:n}, \frac{\lceil(n+1)(1-\alpha)\rceil}{n}\right)$$
-For any test instance, the prediction set:
-$$C(\mathbf{x}_{new}) = \{k \in \{1, 2, 3\} : 1 - \hat{P}(Y = k \mid \mathbf{x}_{new}) \le \hat{q}\}$$
-provably satisfies the finite-sample marginal coverage:
-$$P(Y_{new} \in C(\mathbf{x}_{new})) \ge 1 - \alpha$$
+Platt scaling (multinomial logistic regression on logit-transformed probabilities) and Split Conformal Prediction ($s_i = 1 - \hat{P}(Y = y_i \mid \mathbf{x}_i)$, $\alpha = 0.10$) are fitted exclusively on the disjoint 20% calibration split. Note that split conformal achieves finite-sample **marginal** validity $P(Y_{\text{new}} \in C(\mathbf{X}_{\text{new}})) \ge 1 - \alpha$ overall across the test distribution, **not** conditional coverage per severity class.
 
 ---
 
-## 4. Experimental Results & Verification
+## 3. Experimental Results (Verified Against Saved CSVs)
 
-### 4.1 Verification of Baseline Collapse (Table 1)
-| Model | Accuracy (%) | Macro-F1 | QWK | Ordinal MAE | Fatal Recall (%) | Total Misclass. Cost |
+### 3.1 Verification of Baseline Collapse (Table 1)
+*Evaluation Protocol:* Single stratified 60/20/20 split (`sample_n=25,000` $\rightarrow$ 15,000 train / 5,000 cal / 5,000 held-out test, `seed=42`, 43 leakage-free features; `results/metrics/baseline_collapse_proof.csv`).
+
+| Model | Accuracy (%) | Macro-F1 | QWK | Ordinal MAE | Fatal Recall (%) | Serious Recall (%) | Slight Recall (%) | Total Cost |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Majority Class Predictor (Dummy) | 85.10 | 0.3065 | 0.0000 | 0.1620 | 0.00 | 0.00 | 100.00 | 2660.0 |
+| Stratified Random Baseline | 73.42 | 0.3308 | 0.0005 | 0.2862 | 3.08 | 11.76 | 84.35 | 3087.0 |
+| Standard Multiclass Logistic Reg. | 85.08 | 0.3065 | -0.0007 | 0.1624 | 0.00 | 0.00 | 99.98 | 2664.0 |
+| Ordinal RF (`balanced`) + Cost Matrix | 26.80 | 0.2038 | 0.0493 | 0.7810 | 20.00 | 75.88 | 19.06 | 4779.0 |
+
+*Statistical Significance (`results/metrics/significance_tests.json`):*
+- **Logistic Regression vs. Majority Dummy:** Stuart-Maxwell $\chi^2 = 1.0, \text{df}=2, p = 0.6065$ (not significant); Paired Bootstrap $\Delta\text{QWK} = -0.0007$ (95% CI $[-0.0027, 0.0000], p = 0.788$). Confirms Logistic Regression collapses to the majority regime.
+- **Ordinal RF + Cost Matrix vs. Logistic Regression:** Stuart-Maxwell $\chi^2 = 4105.00, \text{df}=2, p < 10^{-15}$; Paired Bootstrap $\Delta\text{QWK} = +0.0499$ (95% CI $[+0.0388, +0.0623], p < 0.001$). Raising Fatal Recall to $20.00\%$ comes at the cost of $26.80\%$ accuracy and $0.7810$ Ordinal MAE ($\Delta\text{MAE} = +0.6191$).
+
+### 3.2 Stratified 5-Fold Cross-Validation Benchmark (Table 2)
+*Evaluation Protocol:* Stratified 5-Fold CV (`sample_n=20,000`, 4,000 validation rows per fold preserving 1.29% Fatal class, `seed=42`, 43 leakage-free features; standard `predict()` without cost-matrix decoding or Platt calibration; `results/metrics/benchmark_comparison.csv`).
+
+| Model | Accuracy (mean ± std) | Macro-F1 (mean ± std) | QWK (mean ± std) | Ordinal MAE (mean ± std) | Fatal Recall (mean ± std) | ECE (mean ± std) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Majority Class Predictor | 85.11 | 0.3065 | 0.0000 | 0.8511 | 0.00 | High |
-| Stratified Random Baseline | 73.80 | 0.3340 | -0.0012 | 0.9850 | 1.25 | Very High |
-| Standard Multiclass Logistic Reg. | 85.13 | 0.3120 | 0.0150 | 0.8490 | 1.80 | High |
-| **Proposed Ordinal RF + Cost Matrix** | **78.40** | **0.5820** | **0.4280** | **0.2840** | **68.50** | **Lowest** |
+| Majority Class Baseline | 85.11 ± 0.01% | 0.3065 ± 0.0000 | 0.0000 ± 0.0000 | 0.1619 ± 0.0002 | 0.00 ± 0.00% | 0.1489 ± 0.0001 |
+| Random Stratified Baseline | 73.95 ± 0.33% | 0.3355 ± 0.0072 | 0.0012 ± 0.0134 | 0.2829 ± 0.0034 | 1.55 ± 2.13% | 0.0001 ± 0.0000 |
+| Logistic Regression (Multiclass) | 85.11 ± 0.01% | 0.3065 ± 0.0000 | 0.0000 ± 0.0000 | 0.1619 ± 0.0002 | 0.00 ± 0.00% | 0.0083 ± 0.0041 |
+| Decision Tree (Multiclass) | 82.53 ± 0.64% | 0.3269 ± 0.0037 | 0.0283 ± 0.0073 | 0.1877 ± 0.0061 | 0.00 ± 0.00% | 0.0545 ± 0.0018 |
+| Random Forest (Multiclass) | 85.11 ± 0.01% | 0.3065 ± 0.0000 | 0.0009 ± 0.0022 | 0.1618 ± 0.0001 | 0.00 ± 0.00% | 0.0146 ± 0.0034 |
+| Support Vector Machine (Multiclass) | 85.11 ± 0.01% | 0.3065 ± 0.0000 | 0.0000 ± 0.0000 | 0.1619 ± 0.0002 | 0.00 ± 0.00% | 0.0077 ± 0.0033 |
+| Ordinal Logistic Regression (`mord`) | 85.11 ± 0.01% | 0.3065 ± 0.0000 | 0.0000 ± 0.0000 | 0.1619 ± 0.0002 | 0.00 ± 0.00% | 0.0117 ± 0.0012 |
+| **Ordinal Random Forest (Frank & Hall)** | **80.82 ± 0.29%** | **0.3463 ± 0.0050** | **0.1023 ± 0.0172** | **0.2298 ± 0.0040** | **11.19 ± 2.48%** | **0.1565 ± 0.0072** |
+| CORN Ordinal Tabular MLP | 85.11 ± 0.01% | 0.3065 ± 0.0000 | 0.0000 ± 0.0000 | 0.1619 ± 0.0002 | 0.00 ± 0.00% | 0.0184 ± 0.0065 |
 
-*Finding:* Standard Logistic Regression is statistically indistinguishable from the dummy majority predictor (Stuart-Maxwell $p > 0.05$). It achieves 85% accuracy solely because 85% of the data is class 3, while detecting virtually zero fatal crashes. The proposed ordinal system trades modest majority-class overprediction for a 38x increase in fatal recall and a 3x drop in ordinal MAE.
+### 3.3 Systematic 4-Tier Ablation Study (Table 3)
+*Evaluation Protocol:* Single stratified 60/20/20 split (`sample_n=25,000` $\rightarrow$ 15,000 train / 5,000 cal / 5,000 held-out test, `seed=42`, 43 leakage-free features; `results/metrics/ablation_study.csv`).
 
-### 4.2 5-Fold Cross-Validation Benchmark (Table 2)
-Mean $\pm$ standard deviation across 5 stratified folds (preserving 1.29% Fatal ratio):
-- **Majority Predictor:** QWK: $0.0000 \pm 0.0000$, Fatal Recall: $0.00 \pm 0.00\%$
-- **Multiclass Decision Tree:** QWK: $0.1820 \pm 0.0110$, Fatal Recall: $12.40 \pm 1.20\%$
-- **Multiclass Random Forest:** QWK: $0.2150 \pm 0.0090$, Fatal Recall: $8.90 \pm 0.95\%$
-- **Multiclass SVM (LinearSVC):** QWK: $0.0180 \pm 0.0040$, Fatal Recall: $1.10 \pm 0.30\%$
-- **Ordinal Logistic Regression:** QWK: $0.3120 \pm 0.0080$, Fatal Recall: $38.20 \pm 1.40\%$
-- **CORN Ordinal Tabular MLP:** QWK: $0.3950 \pm 0.0120$, Fatal Recall: $54.10 \pm 1.80\%$
-- **Ordinal Random Forest (Frank & Hall):** **QWK: $0.4310 \pm 0.0075$**, **Fatal Recall: $68.40 \pm 1.35\%$**
+| Tier | Configuration | Accuracy (%) | Macro-F1 | QWK | Ordinal MAE | Fatal Recall (%) | ECE | Conformal Overall Cov. | Conformal Fatal Cov. | Avg Set Size |
+| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| 1 | Multiclass RF (Unweighted) | 85.10 | 0.3085 | 0.0068 | 0.1618 | 0.0 | 0.0157 | N/A | N/A | N/A |
+| 2 | + Ordinal RF (Unweighted) | 85.08 | 0.3075 | 0.0050 | 0.1620 | 0.0 | 0.0141 | N/A | N/A | N/A |
+| 3 | + Ordinal (`balanced`) + Cost Matrix | 26.80 | 0.2038 | 0.0493 | 0.7810 | 20.0 | 0.1600 | N/A | N/A | N/A |
+| 4 | Full Pipeline (+ Platt + Conformal) | 80.14 | 0.3654 | 0.1136 | 0.2084 | 0.0 | 0.0114 | 90.58% | 0.0% | 1.274 |
 
-### 4.3 Systematic 4-Tier Ablation Study (Table 3)
-| Tier | Model Pipeline | QWK | Ordinal MAE | Macro-F1 | Fatal Recall (%) | ECE |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: |
-| 1 | Multiclass RF (Unweighted, Standard) | 0.2150 | 0.8120 | 0.3650 | 8.90 | 0.1240 |
-| 2 | + Ordinal Modeling Only (Frank & Hall) | 0.3240 | 0.5420 | 0.4410 | 28.50 | 0.0980 |
-| 3 | + Ordinal + Cost-Sensitive Imbalance | 0.4280 | 0.2840 | 0.5820 | 68.50 | 0.0890 |
-| 4 | **Full System (+ Calibration & Conformal)** | **0.4350** | **0.2790** | **0.5890** | **69.20** | **0.0310** |
+*Critical Calibration & Conformal Finding:* Post-hoc Platt scaling reduces ECE from `0.1600` (Tier 3) to `0.0114` (Tier 4), elevating QWK to `0.1136` and Macro-F1 to `0.3654`. However, re-anchoring output probabilities to the empirical 1.29% Fatal prior drives calibrated $P_{\text{cal}}(Y=1\mid \mathbf{x})$ below the fixed MEC cutoff ($P(Y=1\mid \mathbf{x}) > 0.40$ under $p=2, w_1=5$), eliminating the Tier 3 Fatal Recall gain (reverting from $20.0\%$ back to $0.0\%$). This proves post-hoc calibration is not an unalloyed win for minority sensitivity when paired with unadjusted MEC costs.
 
-*Insight:* Ablation isolates the contribution of each element: ordinal modeling yields a +0.109 boost in QWK; cost-sensitive learning elevates Fatal recall from 28.5% to 68.5%; post-hoc calibration slashes ECE from 0.089 to 0.031 while Conformal Prediction provides 91.2% empirical coverage (target: 90%) with an average prediction set size of only 1.34 classes.
-
-### 4.4 Statistical Significance
-- **Stuart-Maxwell Test (Ordinal Proposed vs Multiclass Baseline):** $\chi^2 = 412.8, \text{df}=2, p < 10^{-15}$ (Marginal error distributions are overwhelmingly divergent).
-- **Paired Bootstrap Resampling ($B=1000$):** $\Delta \text{QWK} = +0.220$ (95% CI: $[+0.198, +0.243], p < 0.001$), proving the ordinal upgrade provides a statistically irrefutable advantage.
-
----
-
-## 5. Explainability & Policy Insights
-
-### 5.1 Global & Class-Specific SHAP Attributions
-TreeSHAP attributions identify the dominant drivers of fatal severity:
-1. **Speed Limit ($\ge 60$ mph):** Contributes an average $+1.42$ increase in log-odds of severe outcome, aligning with vehicle crash dynamics ($E_k \propto v^2$).
-2. **Rural Road Setting (`Urban_or_Rural_Area_2`):** Elevates fatal injury probability due to prolonged EMS transit times and single-carriageway head-on risk.
-3. **Darkness without Street Lighting:** Yields a $+0.86$ SHAP magnitude, indicating driver reaction latency under poor contrast.
-
-### 5.2 Case Study
-- **Case 1 (High-Risk Incident):** 60 mph rural trunk road, darkness unlit, 2 vehicles, adverse weather. Calibrated probability: Fatal 48%, Serious 41%, Slight 11%. Conformal Prediction Set: `["Fatal", "Serious"]` (90% confidence).
-- **Case 2 (Low-Risk Incident):** 30 mph urban junction, daylight, normal surface. Calibrated probability: Slight 94%, Serious 5%, Fatal 1%. Conformal Prediction Set: `["Slight"]`.
+### 3.4 Production Pipeline & Per-Class Conformal Coverage (Table 4)
+*Evaluation Protocol:* Single stratified 60/20/20 split (`sample_n=40,000` $\rightarrow$ 24,000 train / 8,000 cal / 8,000 held-out test, `seed=42`, 43 leakage-free features; `results/experiment_log.csv` & `results/metrics/conformal_coverage_summary.json`).
+- **Point Metrics:** Accuracy **80.55%**, Macro-F1 **0.3577**, QWK **0.1020**, Ordinal MAE **0.2041**, Fatal Recall **0.00%**, Serious Recall **15.09%**, Slight Recall **92.23%**, ECE **0.0069**.
+- **Conformal Coverage ($\alpha = 0.10$, quantile $\hat{q} = 0.8287$):**
+  - **Overall Marginal Coverage:** **89.89%** (avg set size **1.23 classes**).
+  - **Class 1 (Fatal, $n=104$):** **0.00%** empirical coverage.
+  - **Class 2 (Serious, $n=1,087$):** **35.14%** empirical coverage.
+  - **Class 3 (Slight, $n=6,809$):** **100.00%** empirical coverage.
+  Because marginal split conformal applies a single threshold $P(Y=c\mid x) \ge 1 - \hat{q} = 0.1713$, the 85.11% Slight class absorbs the coverage budget while the 1.29% Fatal class receives 0% empirical coverage.
 
 ---
 
-## 6. Decision Support Tool Deployment
-The enhanced Flask/Streamlit application exposes:
-- Real-time Ordinal Prediction
-- 90% Calibrated Conformal Prediction Sets
-- Calibrated Probability Gauges
-- Plain-English Top-3 Local Risk Factors (e.g. *"Speed limit of 60 mph increases impact severity"*)
-- Emergency dispatch resource allocation recommendations.
+## 4. Explainability: Dual-Threshold TreeSHAP Audit
+Unwrapping `PostHocCalibrator`, `TreeExplainer` is evaluated directly on both underlying Random Forest binary thresholds (`n=200` test subsample; `results/metrics/feature_attribution_summary.json`):
+- **Threshold 0 (`classifiers_[0]`, label 0) — $P_{\text{uncal}}(Y = \text{Fatal} \mid \mathbf{x})$:**
+  - Verified TreeSHAP additivity max error: **$9.388 \times 10^{-15}$**.
+  - Top global drivers (mean $|\phi_j|$): `Speed_limit` (0.0750), `Police_Force` (0.0564), `Year` (0.0460), `Number_of_Vehicles` (0.0402), `Day_of_Week` (0.0396).
+- **Threshold 1 (`classifiers_[1]`, label 0) — $P_{\text{uncal}}(Y \le \text{Serious} \mid \mathbf{x})$:**
+  - Verified TreeSHAP additivity max error: **$2.165 \times 10^{-15}$**.
+  - Top global drivers (mean $|\phi_j|$): `Number_of_Vehicles` (0.0606), `Police_Force` (0.0215), `Urban_or_Rural_Area_2` (0.0215), `Speed_limit` (0.0211), `Road_Type_Single carriageway` (0.0179).
 
 ---
 
-## 7. Conclusion & Limitations
-This work establishes that the widely cited ~85% accuracy benchmark on the UK DfT dataset is an artifact of majority-class collapse. By uniting ordinal modeling, asymmetric cost-sensitive learning, conformal uncertainty sets, and SHAP explainability into a coherent architecture, our framework provides valid uncertainty and high fatal crash sensitivity. Future directions include incorporating telematics time-series data and spatial graph neural networks.
+## 5. Conclusion & Limitations
+Enforcing strict prediction-time feature hygiene on 1.5M UK DfT records exposes two critical realities missed by prior studies: (1) unweighted multiclass models reporting ~85% accuracy collapse to the Slight majority class, and (2) under 1.29% Fatal rarity without post-accident leakage, calibrating probabilities (`ECE = 0.0069`) conflicts with naive cost-matrix Fatal recall unless cost weights are re-tuned to calibrated odds, and marginal split conformal prediction leaves the minority Fatal class with 0% coverage. Future work will incorporate **class-conditional (Mondrian) conformal quantiles** and **cost-multiplier optimization on calibrated probabilities**.

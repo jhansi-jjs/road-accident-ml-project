@@ -1,17 +1,19 @@
 """
 src/train_full_system.py
 End-to-end training and artifact generation pipeline for the publication-grade system:
-1. Data loading + Leakage Audit
+1. Data loading + Strict Prediction-Time Leakage Audit (drops post-crash outcome columns)
 2. Stratified 60/20/20 Train / Calibration / Test Split
-3. Ordinal Random Forest (Frank & Hall 2001) training with Ordinal Cost-Sensitive weighting
+3. Ordinal Random Forest (Frank & Hall 2001) training with balanced class weighting
 4. Post-Hoc Calibration (Platt scaling) fitted on Calibration Split
-5. Split Conformal Prediction (90% guaranteed coverage) fitted on Calibration Split
-6. TreeSHAP attribution and figure generation
-7. Interactive Folium Geospatial Risk Mapping
+5. Split Conformal Prediction (~90% overall marginal target; evaluates per-class coverage)
+6. TreeSHAP attribution across both ordinal threshold classifiers + additivity verification
+7. Interactive Folium Geospatial Risk Mapping (OpenStreetMap tiles)
 8. Artifact serialization for production web application deployment
 """
 
+import json
 import sys
+import time
 from pathlib import Path
 import joblib
 import pandas as pd
@@ -83,43 +85,50 @@ def run_pipeline(sample_n: int = 50000, seed: int = 42):
     plot_multiclass_reliability_diagram(y_test, prob_uncal, prob_cal)
     
     print("\n" + "="*80)
-    print("STEP 5: SPLIT CONFORMAL PREDICTION (90% COVERAGE GUARANTEE)")
+    print("STEP 5: SPLIT CONFORMAL PREDICTION (90% MARGINAL TARGET, OVERALL & PER-CLASS AUDIT)")
     print("="*80)
     conformal = ConformalSeverityPredictor(base_model=calibrator, alpha=0.10)
     conformal.calibrate(X_cal, y_cal)
     conf_eval = conformal.evaluate_coverage(X_test, y_test)
+    with open(METRICS_DIR / "conformal_coverage_summary.json", "w") as f:
+        json.dump(conf_eval, f, indent=2)
     joblib.dump(conformal, MODELS_DIR / "conformal_predictor.pkl")
     print(f"[SAVED] Conformal predictor -> {MODELS_DIR / 'conformal_predictor.pkl'}")
-    
+
     # Compute Bayes-optimal Minimum Expected Cost predictions
     cost_matrix = get_ordinal_cost_matrix(power=2.0, fatal_penalty_multiplier=5.0)
     y_pred_mec = predict_minimum_expected_cost(prob_cal, cost_matrix=cost_matrix)
     pred_sets = conformal.predict_sets(X_test)
-    
+
     final_metrics = evaluate_all_ordinal_metrics(
         y_true=y_test,
         y_pred=y_pred_mec,
         y_prob=prob_cal,
         prediction_sets=pred_sets
     )
-    print("\n[FINAL TEST METRICS ON UNTOUCHED 20% TEST SET]")
+    print("\n[FINAL TEST METRICS ON UNTOUCHED 20% TEST SET (SINGLE 60/20/20 SPLIT, n=40,000, NO LEAKAGE)]")
     for k, v in final_metrics.items():
         print(f"  {k:<28}: {v:.4f}")
-        
+
     log_experiment(
-        model_name="Full Ordinal System (RF + Cost Matrix + Conformal)",
-        imbalance_method="Ordinal Cost Matrix (p=2, m=5)",
+        model_name="Full Ordinal System (RF + Cost Matrix + Platt + Conformal)",
+        imbalance_method="Ordinal Cost Matrix (p=2, m=5) + balanced class_weight",
         metrics=final_metrics,
-        notes="Evaluated on held-out test split"
+        notes=f"Single 60/20/20 split (sample_n={sample_n}, strict_dispatch_only=True)"
     )
-    
+
     print("\n" + "="*80)
-    print("STEP 6: EXPLAINABILITY & SHAP ANALYSIS")
+    print("STEP 6: EXPLAINABILITY & TREESHAP ANALYSIS (BOTH ORDINAL THRESHOLDS)")
     print("="*80)
-    # Use representative subsample of test split for SHAP
-    shap_sample = X_test.iloc[:500]
-    shap_res = run_shap_analysis(ord_rf, shap_sample, feature_names=list(X.columns))
-    generate_policy_attribution_report(shap_res["top_features"], shap_res["mean_abs_shap"])
+    shap_sample = X_test.iloc[:200]
+    shap_res = run_shap_analysis(calibrator, shap_sample, feature_names=list(X.columns))
+    generate_policy_attribution_report(
+        feature_names=shap_res["feature_names"],
+        mean_abs_shap_fatal=shap_res["mean_abs_shap_fatal"],
+        mean_abs_shap_severe=shap_res["mean_abs_shap_severe"],
+        additivity_max_err_fatal=shap_res["additivity_max_err_fatal"],
+        additivity_max_err_severe=shap_res["additivity_max_err_severe"],
+    )
     
     print("\n" + "="*80)
     print("STEP 7: GEOSPATIAL RISK HOTSPOT MAPPING")

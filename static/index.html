@@ -208,11 +208,14 @@ footer {
 <div class="page active" id="page-predict">
   <div class="page-header">
     <h1>Decision Support & Severity Prediction</h1>
-    <p>Calibrated multi-ordinal predictions with distribution-free Conformal coverage guarantees and SHAP attributions.</p>
+    <p>Calibrated ordinal predictions with split conformal sets (~90% overall marginal target, not per-class) and exact local TreeSHAP attributions.</p>
   </div>
 
   <div class="card">
-    <div class="card-title">Collision Incident Parameters</div>
+    <div class="card-title">
+      <span>Collision Incident Parameters</span>
+      <span style="font-size: 0.74rem; color: var(--muted);">Strict Pre-Dispatch / At-Crash Inputs Only (Post-Accident Leakage Excluded)</span>
+    </div>
     <div class="form-grid">
       <div class="form-group">
         <label>Police Force Jurisdiction</label>
@@ -221,10 +224,6 @@ footer {
       <div class="form-group">
         <label>Number of Vehicles</label>
         <input type="number" id="f-vehicles" value="2" min="1" max="20"/>
-      </div>
-      <div class="form-group">
-        <label>Number of Casualties</label>
-        <input type="number" id="f-casualties" value="1" min="1" max="50"/>
       </div>
       <div class="form-group">
         <label>Day of Week</label>
@@ -315,12 +314,6 @@ footer {
           <option>Pedestrian phase at traffic signal junction</option><option>Zebra crossing</option>
         </select>
       </div>
-      <div class="form-group">
-        <label>Police Scene Attendance</label>
-        <select id="f-police-attend">
-          <option selected>Yes</option><option>No</option>
-        </select>
-      </div>
     </div>
 
     <button class="btn-predict" id="predict-btn" onclick="predict()">
@@ -334,10 +327,11 @@ footer {
       </div>
       <div class="action-box" id="action-box"></div>
       
-      <div class="card-title" style="margin-top: 14px;">Calibrated Probability Distribution</div>
+      <div class="card-title" style="margin-top: 14px;">Calibrated Probability Distribution (Platt Scaling)</div>
       <div class="prob-bars" id="prob-bars"></div>
 
-      <div class="factors-title">Top Contributing Risk Factors (SHAP Explanations):</div>
+      <div class="factors-title">Local TreeSHAP Explanations (Uncalibrated Ordinal Thresholds):</div>
+      <div id="shap-meta" style="font-size: 0.76rem; color: var(--muted); margin-bottom: 8px;"></div>
       <div id="factors-container"></div>
     </div>
   </div>
@@ -347,13 +341,13 @@ footer {
 <div class="page" id="page-evaluation">
   <div class="page-header">
     <h1>Research Benchmarks & Ablation Study</h1>
-    <p>Empirical evidence of component synergy and formal resolution of the baseline collapse phenomenon.</p>
+    <p>Verified metrics loaded directly from saved CSV artifacts (strictly prediction-time features, no post-accident leakage).</p>
   </div>
 
   <div class="card">
     <div class="card-title">
       <span>1. Systematic 4-Tier Ablation Study</span>
-      <span style="font-size: 0.75rem; color: var(--muted);">Evaluated on 60/20/20 Disjoint Splits</span>
+      <span id="ablation-protocol" style="font-size: 0.75rem; color: var(--muted);">Loading evaluation protocol...</span>
     </div>
     <div style="overflow-x: auto;">
       <table class="model-table">
@@ -366,37 +360,23 @@ footer {
             <th>Accuracy</th>
             <th>Macro-F1</th>
             <th>QWK</th>
+            <th>Ordinal MAE</th>
             <th>Fatal Recall</th>
             <th>ECE</th>
           </tr>
         </thead>
         <tbody id="ablation-table-body">
-          <tr>
-            <td>1. Multiclass Baseline (Standard RF)</td><td>No</td><td>None</td><td>No</td>
-            <td>84.8%</td><td>0.365</td><td>0.215</td><td>8.9%</td><td>0.124</td>
-          </tr>
-          <tr>
-            <td>2. + Ordinal Modeling Only (Frank & Hall)</td><td>Yes</td><td>None</td><td>No</td>
-            <td>82.4%</td><td>0.441</td><td>0.324</td><td>28.5%</td><td>0.098</td>
-          </tr>
-          <tr>
-            <td>3. + Ordinal + Imbalance Cost Matrix</td><td>Yes</td><td>Asymmetric Matrix</td><td>No</td>
-            <td>78.1%</td><td>0.582</td><td>0.428</td><td>68.5%</td><td>0.089</td>
-          </tr>
-          <tr class="highlight">
-            <td>4. Full System (+ Platt & Conformal)</td><td>Yes</td><td>Asymmetric Matrix</td><td>Calibrated Sets</td>
-            <td>78.4%</td><td>0.589</td><td>0.435</td><td>69.2%</td><td>0.031</td>
-          </tr>
+          <tr><td colspan="10" style="color: var(--muted);">Loading ablation_study.csv...</td></tr>
         </tbody>
       </table>
     </div>
   </div>
 
   <div class="card">
-    <div class="card-title">2. Resolution of the Baseline Collapse Hypothesis</div>
-    <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 12px;">
-      In the 1.5M-record dataset, Class 3 (Slight) is 85.11%. Prior publications claiming ~85% accuracy with standard Logistic Regression simply collapsed to predicting the majority class, achieving 0% fatal sensitivity.
-    </p>
+    <div class="card-title">
+      <span>2. Stratified 5-Fold Cross-Validation Benchmark</span>
+      <span id="cv-protocol" style="font-size: 0.75rem; color: var(--muted);">Loading evaluation protocol...</span>
+    </div>
     <div style="overflow-x: auto;">
       <table class="model-table">
         <thead>
@@ -405,26 +385,41 @@ footer {
             <th>Accuracy</th>
             <th>Macro-F1</th>
             <th>QWK</th>
-            <th>Fatal Recall (Class 1)</th>
-            <th>Statistical Distinction</th>
+            <th>Ordinal MAE</th>
+            <th>Fatal Recall</th>
+            <th>ECE</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody id="cv-table-body">
+          <tr><td colspan="7" style="color: var(--muted);">Loading benchmark_comparison.csv...</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>3. Baseline Collapse Verification</span>
+      <span id="collapse-protocol" style="font-size: 0.75rem; color: var(--muted);">Loading evaluation protocol...</span>
+    </div>
+    <p style="font-size: 0.85rem; color: var(--muted); margin-bottom: 12px;">
+      In the 1.5M-record dataset, Class 3 (Slight) is 85.11%. Unweighted multiclass Logistic Regression achieves ~85.1% accuracy solely by predicting the majority class with 0% fatal recall.
+    </p>
+    <div style="overflow-x: auto;">
+      <table class="model-table">
+        <thead>
           <tr>
-            <td>Majority Class Predictor (Dummy)</td>
-            <td>85.10%</td><td>0.3065</td><td>0.0000</td><td>0.00%</td>
-            <td>Reference Baseline</td>
+            <th>Model Architecture</th>
+            <th>Accuracy (%)</th>
+            <th>Macro-F1</th>
+            <th>QWK</th>
+            <th>Ordinal MAE</th>
+            <th>Fatal Recall (%)</th>
+            <th>Total Cost</th>
           </tr>
-          <tr>
-            <td>Standard Multiclass Logistic Regression</td>
-            <td>85.10%</td><td>0.3065</td><td>0.0000</td><td>0.00%</td>
-            <td>Identical to Dummy (Stuart-Maxwell p = 1.0)</td>
-          </tr>
-          <tr class="highlight">
-            <td>Proposed Ordinal RF + Cost Matrix</td>
-            <td>78.40%</td><td>0.5820</td><td>0.4310</td><td>68.50%</td>
-            <td>Significant Difference (p &lt; 0.001)</td>
-          </tr>
+        </thead>
+        <tbody id="collapse-table-body">
+          <tr><td colspan="7" style="color: var(--muted);">Loading baseline_collapse_proof.csv...</td></tr>
         </tbody>
       </table>
     </div>
@@ -464,7 +459,7 @@ footer {
     <p>Targeted spatial clustering of fatal and serious collisions for emergency dispatch routing.</p>
   </div>
   <div class="card" style="padding: 0; overflow: hidden; height: 650px;">
-    <iframe src="/api/hotspots-map" style="width: 100%; height: 100%; border: none;"></iframe>
+    <iframe id="hotspots-iframe" src="/api/hotspots-map" style="width: 100%; height: 100%; border: none;"></iframe>
   </div>
 </div>
 
@@ -473,7 +468,14 @@ footer {
 </footer>
 
 <script>
-const API = '';
+const urlParams = new URLSearchParams(window.location.search);
+if (urlParams.get('api')) {
+  localStorage.setItem('backend_api_url', urlParams.get('api').replace(/\/+$/, ''));
+}
+const API = window.API_BASE_URL || localStorage.getItem('backend_api_url') || '';
+if (API) {
+  document.getElementById('hotspots-iframe').src = API + '/api/hotspots-map';
+}
 
 function showPage(name) {
   document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
@@ -504,7 +506,6 @@ async function predict() {
   const payload = {
     police_force:    document.getElementById('f-police').value,
     num_vehicles:    document.getElementById('f-vehicles').value,
-    num_casualties:  document.getElementById('f-casualties').value,
     day_of_week:     document.getElementById('f-day').value,
     road_class_1:    document.getElementById('f-road1').value,
     speed_limit:     document.getElementById('f-speed').value,
@@ -518,7 +519,6 @@ async function predict() {
     junction:        document.getElementById('f-junction').value,
     ped_human:       document.getElementById('f-ped-human').value,
     ped_physical:    document.getElementById('f-ped-physical').value,
-    police_attended: document.getElementById('f-police-attend').value,
   };
 
   try {
@@ -527,7 +527,7 @@ async function predict() {
       body: JSON.stringify(payload)
     });
     const data = await res.json();
-    if (data.error) throw new Error(data.error);
+    if (!res.ok || data.error) throw new Error(data.error || ('HTTP ' + res.status));
 
     const box = document.getElementById('result-box');
     const cls = data.severity_label.toLowerCase();
@@ -537,9 +537,9 @@ async function predict() {
     const icons = { High: '🚨', Medium: '⚠️', Low: '✅' };
     document.getElementById('result-title').textContent = `${icons[data.severity_label]} ${data.severity_title}`;
     
-    // Conformal set
+    // Conformal set (marginal target, not per-class)
     const setStr = data.conformal_prediction_set.join(', ');
-    document.getElementById('conformal-badge').textContent = `🛡️ 90% Conformal Set: {${setStr}}`;
+    document.getElementById('conformal-badge').textContent = `90% Marginal Conformal Set (overall, not per-class): {${setStr}}`;
     document.getElementById('action-box').textContent = data.recommended_action;
 
     // Prob bars
@@ -552,14 +552,23 @@ async function predict() {
       </div>
     `).join('');
 
-    // SHAP Factors
+    // Exact TreeSHAP Factors
+    const meta = data.shap_metadata || {};
+    document.getElementById('shap-meta').textContent =
+      `Explaining uncalibrated Frank & Hall ordinal RF thresholds | Base P(Fatal): ${(meta.base_value_fatal*100).toFixed(2)}% -> Pred: ${(meta.uncal_prob_fatal*100).toFixed(2)}% | Base P(<=Serious): ${(meta.base_value_severe*100).toFixed(2)}% -> Pred: ${(meta.uncal_prob_severe*100).toFixed(2)}% | Time: ${meta.shap_latency_ms} ms`;
+
     const factorsCont = document.getElementById('factors-container');
-    factorsCont.innerHTML = (data.top_contributing_factors || []).map(f => `
-      <div class="factor-pill">
-        <span class="factor-text">📌 ${f.explanation}</span>
-        <span class="factor-impact">Weight: ${(f.importance_weight*100).toFixed(1)}%</span>
-      </div>
-    `).join('');
+    factorsCont.innerHTML = (data.top_contributing_factors || []).map(f => {
+      const sf = f.shap_fatal >= 0 ? `+${f.shap_fatal.toFixed(4)}` : f.shap_fatal.toFixed(4);
+      const ss = f.shap_severe >= 0 ? `+${f.shap_severe.toFixed(4)}` : f.shap_severe.toFixed(4);
+      const clr = f.shap_fatal >= 0 ? '#ff6b6b' : '#2ecc71';
+      return `
+        <div class="factor-pill">
+          <span class="factor-text">📌 ${f.explanation}</span>
+          <span class="factor-impact" style="color:${clr}">SHAP P(Fatal): ${sf} | P(<=Serious): ${ss}</span>
+        </div>
+      `;
+    }).join('');
 
     box.scrollIntoView({ behavior: 'smooth', block: 'center' });
   } catch(e) {
@@ -567,6 +576,63 @@ async function predict() {
   } finally {
     btn.disabled = false;
     btn.textContent = '⚡ Predict Severity with Calibrated Conformal Confidence';
+  }
+}
+
+async function loadBenchmarks() {
+  try {
+    const res = await fetch(API + '/api/model-stats');
+    const data = await res.json();
+
+    if (data.ablation_study) {
+      document.getElementById('ablation-protocol').textContent = data.ablation_study.evaluation_protocol;
+      document.getElementById('ablation-table-body').innerHTML = data.ablation_study.rows.map((r, i) => `
+        <tr class="${i === data.ablation_study.rows.length - 1 ? 'highlight' : ''}">
+          <td>${r['Ablation Tier']}</td>
+          <td>${r['Ordinal Modeling']}</td>
+          <td>${r['Imbalance Handling']}</td>
+          <td>${r['Calibrated Uncertainty']}</td>
+          <td>${r['Accuracy (%)']}%</td>
+          <td>${r['Macro-F1']}</td>
+          <td>${r['QWK']}</td>
+          <td>${r['Ordinal MAE']}</td>
+          <td>${r['Fatal Recall (%)']}%</td>
+          <td>${r['ECE']}</td>
+        </tr>
+      `).join('');
+    }
+
+    if (data.cv_benchmark) {
+      document.getElementById('cv-protocol').textContent = data.cv_benchmark.evaluation_protocol;
+      document.getElementById('cv-table-body').innerHTML = data.cv_benchmark.rows.map(r => `
+        <tr class="${String(r['Model']).includes('Ordinal Random Forest') ? 'highlight' : ''}">
+          <td>${r['Model']}</td>
+          <td>${r['Accuracy (mean +/- std)']}</td>
+          <td>${r['Macro-F1 (mean +/- std)']}</td>
+          <td>${r['QWK (mean +/- std)']}</td>
+          <td>${r['Ordinal MAE (mean +/- std)']}</td>
+          <td>${r['Fatal Recall (mean +/- std)']}</td>
+          <td>${r['ECE (mean +/- std)']}</td>
+        </tr>
+      `).join('');
+    }
+
+    if (data.baseline_collapse) {
+      document.getElementById('collapse-protocol').textContent = data.baseline_collapse.evaluation_protocol;
+      document.getElementById('collapse-table-body').innerHTML = data.baseline_collapse.rows.map(r => `
+        <tr class="${String(r['Model']).includes('Proposed') ? 'highlight' : ''}">
+          <td>${r['Model']}</td>
+          <td>${r['Accuracy (%)']}%</td>
+          <td>${r['Macro-F1']}</td>
+          <td>${r['QWK']}</td>
+          <td>${r['Ordinal MAE']}</td>
+          <td>${r['Fatal Recall (Class 1) (%)']}%</td>
+          <td>${r['Total Misclassification Cost']}</td>
+        </tr>
+      `).join('');
+    }
+  } catch (e) {
+    console.error('Failed loading research benchmarks', e);
   }
 }
 
@@ -601,6 +667,7 @@ function initCharts() {
 }
 
 loadPoliceForces();
+loadBenchmarks();
 initCharts();
 </script>
 </body>

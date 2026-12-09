@@ -1,11 +1,11 @@
-timestamp,model_name,imbalance_method,notes,accuracy,macro_f1,qwk,ordinal_mae,fatal_recall,fatal_precision,serious_recall,slight_recall,total_ordinal_cost,ece,conformal_coverage,conformal_avg_set_size
-2026-09-18 09:11:50,Full Ordinal System (RF + Cost Matrix + Conformal),"Ordinal Cost Matrix (p=2, m=5)",Evaluated on held-out test split,0.77875,0.3681597382121234,0.13011241013147612,0.229625,0.0,0.0,0.23551057957681693,0.877368189161404,4022.0,0.010216511793472521,0.89575,1.20325
-2026-09-18 09:20:29,Majority Class Baseline,5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.0,0.3065204457250875,0.0,0.16185000000000002
-2026-09-18 09:20:29,Random Stratified Baseline,5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.0012319759458897072,0.3355437757483633,0.015535444947209653,0.28290000000000004
-2026-09-18 09:20:29,Logistic Regression (Multiclass),5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.002239475660242496,0.30906218794761,0.00392156862745098,0.1621
-2026-09-18 09:20:29,Decision Tree (Multiclass),5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.02668394484347607,0.33363090333354684,0.015384615384615385,0.1837
-2026-09-18 09:20:29,Random Forest (Multiclass),5-fold CV baseline,Stratified 5-fold CV over 20000 samples,-0.00025808655248118486,0.3064912575648205,0.0,0.162
-2026-09-18 09:20:29,Support Vector Machine (Multiclass),5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.0011681393884713787,0.3067621970524439,0.0,0.16190000000000002
-2026-09-18 09:20:29,Ordinal Logistic Regression,5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.0026735281688733403,0.3090913817571349,0.00392156862745098,0.16185000000000002
-2026-09-18 09:20:29,Ordinal Random Forest (Frank & Hall 2001),5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.11404050321272388,0.3579227236314452,0.10791855203619909,0.2294
-2026-09-18 09:20:29,CORN Ordinal Tabular MLP,5-fold CV baseline,Stratified 5-fold CV over 20000 samples,-0.00017153772835794002,0.3065107180903485,0.0,0.16195
+timestamp,model_name,imbalance_method,notes,cv_qwk_mean,cv_macro_f1_mean,cv_fatal_recall_mean,cv_ordinal_mae_mean,accuracy,macro_f1,qwk,ordinal_mae,fatal_recall,fatal_precision,serious_recall,slight_recall,total_ordinal_cost,ece,conformal_coverage,conformal_fatal_coverage,conformal_serious_coverage,conformal_slight_coverage,conformal_avg_set_size
+2026-12-09 13:44:17,Majority Class Baseline,5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.0,0.3065204457250875,0.0,0.16185,,,,,,,,,,,,,,,
+2026-12-09 13:44:17,Random Stratified Baseline,5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.0012319759458897,0.3355437757483633,0.0155354449472096,0.2829,,,,,,,,,,,,,,,
+2026-12-09 13:44:17,Logistic Regression (Multiclass),5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.0,0.3065204457250875,0.0,0.16185,,,,,,,,,,,,,,,
+2026-12-09 13:44:18,Decision Tree (Multiclass),5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.0282511020296044,0.3269171736282136,0.0,0.1877,,,,,,,,,,,,,,,
+2026-12-09 13:44:18,Random Forest (Multiclass),5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.0008904959692104,0.3065189985439607,0.0,0.16185,,,,,,,,,,,,,,,
+2026-12-09 13:44:18,Support Vector Machine (Multiclass),5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.0,0.3065204457250875,0.0,0.16185,,,,,,,,,,,,,,,
+2026-12-09 13:44:18,Ordinal Logistic Regression,5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.0,0.3065204457250875,0.0,0.16185,,,,,,,,,,,,,,,
+2026-12-09 13:44:18,Ordinal Random Forest (Frank & Hall 2001),5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.1023403623158633,0.3462716574494996,0.1119155354449472,0.2298,,,,,,,,,,,,,,,
+2026-12-09 13:44:18,CORN Ordinal Tabular MLP,5-fold CV baseline,Stratified 5-fold CV over 20000 samples,0.0,0.3065204457250875,0.0,0.16185,,,,,,,,,,,,,,,
+2026-12-09 13:51:24,Full Ordinal System (RF + Cost Matrix + Platt + Conformal),"Ordinal Cost Matrix (p=2, m=5) + balanced class_weight","Single 60/20/20 split (sample_n=40000, strict_dispatch_only=True)",,,,,0.8055,0.357663981559556,0.1019649228604452,0.204125,0.0,0.0,0.1508739650413983,0.9223087090615362,4050.0,0.0068711310163206,0.898875,0.0,0.3514259429622815,1.0,1.228625

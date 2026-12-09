@@ -63,7 +63,10 @@ def run_ablation_study(sample_n: int = 30000, seed: int = 42) -> pd.DataFrame:
         "QWK": round(metrics_t1["qwk"], 4),
         "Ordinal MAE": round(metrics_t1["ordinal_mae"], 4),
         "Fatal Recall (%)": round(metrics_t1["fatal_recall"] * 100, 2),
-        "ECE": round(metrics_t1["ece"], 4)
+        "ECE": round(metrics_t1["ece"], 4),
+        "Conformal Coverage Overall (%)": "N/A",
+        "Conformal Coverage Fatal (%)": "N/A",
+        "Conformal Avg Set Size": "N/A"
     })
     
     # --- Tier 2: + Ordinal Modeling Only (Ordinal RF, unweighted) ---
@@ -83,7 +86,10 @@ def run_ablation_study(sample_n: int = 30000, seed: int = 42) -> pd.DataFrame:
         "QWK": round(metrics_t2["qwk"], 4),
         "Ordinal MAE": round(metrics_t2["ordinal_mae"], 4),
         "Fatal Recall (%)": round(metrics_t2["fatal_recall"] * 100, 2),
-        "ECE": round(metrics_t2["ece"], 4)
+        "ECE": round(metrics_t2["ece"], 4),
+        "Conformal Coverage Overall (%)": "N/A",
+        "Conformal Coverage Fatal (%)": "N/A",
+        "Conformal Avg Set Size": "N/A"
     })
     
     # --- Tier 3: + Ordinal Modeling + Imbalance Handling (Ordinal RF + Cost Matrix) ---
@@ -104,7 +110,10 @@ def run_ablation_study(sample_n: int = 30000, seed: int = 42) -> pd.DataFrame:
         "QWK": round(metrics_t3["qwk"], 4),
         "Ordinal MAE": round(metrics_t3["ordinal_mae"], 4),
         "Fatal Recall (%)": round(metrics_t3["fatal_recall"] * 100, 2),
-        "ECE": round(metrics_t3["ece"], 4)
+        "ECE": round(metrics_t3["ece"], 4),
+        "Conformal Coverage Overall (%)": "N/A",
+        "Conformal Coverage Fatal (%)": "N/A",
+        "Conformal Avg Set Size": "N/A"
     })
     
     # --- Tier 4: Full Proposed System (+ Calibration & Conformal Prediction) ---
@@ -133,7 +142,10 @@ def run_ablation_study(sample_n: int = 30000, seed: int = 42) -> pd.DataFrame:
         "QWK": round(metrics_t4["qwk"], 4),
         "Ordinal MAE": round(metrics_t4["ordinal_mae"], 4),
         "Fatal Recall (%)": round(metrics_t4["fatal_recall"] * 100, 2),
-        "ECE": round(metrics_t4["ece"], 4)
+        "ECE": round(metrics_t4["ece"], 4),
+        "Conformal Coverage Overall (%)": round(metrics_t4["conformal_coverage"] * 100, 2),
+        "Conformal Coverage Fatal (%)": round(metrics_t4["conformal_fatal_coverage"] * 100, 2),
+        "Conformal Avg Set Size": round(metrics_t4["conformal_avg_set_size"], 3)
     })
     
     df_ablation = pd.DataFrame(ablation_records)
